@@ -1,0 +1,31 @@
+{% extends "base.html" %}
+{% block title %}Textos de «Otro» | Panel de isdown{% endblock %}
+{% block content %}
+<div class="admin-head">
+  <h1>Textos de «Otro problema»</h1>
+  <div class="admin-actions"><a class="btn" href="/admin">Volver al catálogo</a></div>
+</div>
+<p class="meta">Últimos 7 días. Solo se ven aquí, nunca en el sitio público. Los correos, teléfonos, RUT y enlaces ya llegan ocultos. Borrar un texto no borra el reporte (sigue contando para detectar problemas).</p>
+{% if rows %}
+<section class="board">
+  <div class="table-wrap">
+  <table>
+    <thead><tr><th scope="col">Cuándo</th><th scope="col">Servicio</th><th scope="col">Texto</th><th scope="col">Lugar</th><th scope="col"></th></tr></thead>
+    <tbody>
+    {% for r, svc in rows %}
+      <tr>
+        <td class="meta">{{ r.ts|fecha }}</td>
+        <td><a href="/s/{{ svc.slug }}">{{ svc.name }}</a></td>
+        <td>{{ r.texto }}</td>
+        <td class="meta">{{ r.region or r.country or '' }}</td>
+        <td><form method="post" action="/admin/reportes/{{ r.id }}/borrar"><input type="hidden" name="csrf" value="{{ csrf }}"><button type="submit" class="btn btn--quiet">Borrar texto</button></form></td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  </div>
+</section>
+{% else %}
+<p class="plate plate--calm">Nadie ha escrito en «Otro problema» en los últimos 7 días.</p>
+{% endif %}
+{% endblock %}

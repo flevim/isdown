@@ -1,0 +1,83 @@
+# Servicios públicos de Chile: tribunales, organismos del Estado, superintendencias,
+# emergencias y municipios grandes. Complementa a los de servicios.toml y servicios_ampliado.toml
+# (SII, ClaveÚnica, ChileAtiende, Registro Civil, Fonasa, IPS, DT, Mineduc, Junaeb, Sence,
+# Registro Social de Hogares, Comisaría Virtual, Servel, Poder Judicial, OJV, Banco Central, CMF,
+# Sernac, Tesorería, Aduanas, Mercado Público, DEMRE, Previred y AFC ya estaban).
+
+servicio = [
+  # ---------------------------------------------------------------- justicia y tribunales
+  { slug = "tribunal-constitucional", nombre = "Tribunal Constitucional", categoria = "Justicia", pais = "CL", url = "https://www.tcchile.cl/", alias = ["tc", "tcchile"] },
+  { slug = "tramitacion-tc", nombre = "Tramitación del Tribunal Constitucional", categoria = "Justicia", pais = "CL", url = "https://tramitacion.tcchile.cl/tc", alias = ["tc", "tcchile", "tramitacion tc"] },
+  { slug = "fiscalia", nombre = "Fiscalía de Chile (Ministerio Público)", categoria = "Justicia", pais = "CL", url = "https://www.fiscaliadechile.cl/", alias = ["ministerio publico", "denuncia"] },
+  { slug = "defensoria-penal", nombre = "Defensoría Penal Pública", categoria = "Justicia", pais = "CL", url = "https://www.dpp.cl/" },
+  { slug = "tricel", nombre = "Tribunal Calificador de Elecciones", categoria = "Justicia", pais = "CL", url = "https://www.tricel.cl/" },
+  { slug = "tdlc", nombre = "Tribunal de Defensa de la Libre Competencia", categoria = "Justicia", pais = "CL", url = "https://www.tdlc.cl/" },
+  { slug = "tribunales-tributarios", nombre = "Tribunales Tributarios y Aduaneros", categoria = "Justicia", pais = "CL", url = "https://www.tta.cl/" },
+  { slug = "tribunal-ambiental", nombre = "Tribunales Ambientales", categoria = "Justicia", pais = "CL", url = "https://www.tribunalambiental.cl/" },
+  { slug = "tribunal-compras", nombre = "Tribunal de Contratación Pública", categoria = "Justicia", pais = "CL", url = "https://www.tribunaldecontratacionpublica.cl/" },
+  { slug = "tdpi", nombre = "Tribunal de Propiedad Industrial", categoria = "Justicia", pais = "CL", url = "https://www.tdpi.cl/" },
+  { slug = "conservador-santiago", nombre = "Conservador de Bienes Raíces de Santiago", categoria = "Justicia", pais = "CL", url = "https://www.conservador.cl/", alias = ["cbrs"] },
+  { slug = "indh", nombre = "INDH", categoria = "Justicia", pais = "CL", url = "https://www.indh.cl/" },
+  { slug = "defensoria-ninez", nombre = "Defensoría de la Niñez", categoria = "Justicia", pais = "CL", url = "https://www.defensorianinez.cl/" },
+
+  # ---------------------------------------------------------------- Estado y Congreso
+  { slug = "gob-cl", nombre = "Gobierno de Chile (gob.cl)", categoria = "Gobierno", pais = "CL", url = "https://www.gob.cl/" },
+  { slug = "contraloria", nombre = "Contraloría General de la República", categoria = "Gobierno", pais = "CL", url = "https://www.contraloria.cl/" },
+  { slug = "senado", nombre = "Senado", categoria = "Gobierno", pais = "CL", url = "https://www.senado.cl/" },
+  { slug = "camara-diputados", nombre = "Cámara de Diputadas y Diputados", categoria = "Gobierno", pais = "CL", url = "https://www.camara.cl/" },
+  { slug = "bcn", nombre = "Biblioteca del Congreso (Ley Chile)", categoria = "Gobierno", pais = "CL", url = "https://www.bcn.cl/", alias = ["ley chile", "leychile"] },
+  { slug = "diario-oficial", nombre = "Diario Oficial", categoria = "Gobierno", pais = "CL", url = "https://www.diariooficial.interior.gob.cl/" },
+  { slug = "consejo-transparencia", nombre = "Consejo para la Transparencia", categoria = "Gobierno", pais = "CL", url = "https://www.consejotransparencia.cl/" },
+  { slug = "portal-transparencia", nombre = "Portal Transparencia", categoria = "Gobierno", pais = "CL", url = "https://www.portaltransparencia.cl/" },
+  { slug = "ley-lobby", nombre = "Ley del Lobby", categoria = "Gobierno", pais = "CL", url = "https://www.leylobby.gob.cl/" },
+  { slug = "ine-chile", nombre = "INE Chile", categoria = "Gobierno", pais = "CL", url = "https://www.ine.gob.cl/", alias = ["censo", "ipc"] },
+  { slug = "migraciones", nombre = "Servicio Nacional de Migraciones", categoria = "Gobierno", pais = "CL", url = "https://serviciomigraciones.cl/", alias = ["extranjeria", "visa"] },
+  { slug = "pdi", nombre = "PDI", categoria = "Gobierno", pais = "CL", url = "https://www.pdichile.cl/" },
+  { slug = "carabineros", nombre = "Carabineros de Chile", categoria = "Gobierno", pais = "CL", url = "https://www.carabineros.cl/" },
+  { slug = "registro-empresas", nombre = "Registro de Empresas y Sociedades", categoria = "Gobierno", pais = "CL", url = "https://www.registrodeempresasysociedades.cl/", alias = ["empresa en un dia"] },
+  { slug = "firma-gob", nombre = "FirmaGob", categoria = "Gobierno", pais = "CL", url = "https://firma.digital.gob.cl/" },
+  { slug = "corfo", nombre = "Corfo", categoria = "Gobierno", pais = "CL", url = "https://www.corfo.cl/" },
+  { slug = "sercotec", nombre = "Sercotec", categoria = "Gobierno", pais = "CL", url = "https://www.sercotec.cl/" },
+  { slug = "inapi", nombre = "INAPI", categoria = "Gobierno", pais = "CL", url = "https://www.inapi.cl/", alias = ["marcas", "patentes"] },
+  { slug = "subtel", nombre = "Subtel", categoria = "Gobierno", pais = "CL", url = "https://www.subtel.gob.cl/" },
+  { slug = "minvu", nombre = "Minvu (Vivienda)", categoria = "Gobierno", pais = "CL", url = "https://www.minvu.gob.cl/", alias = ["subsidio"] },
+  { slug = "mop", nombre = "Ministerio de Obras Públicas", categoria = "Gobierno", pais = "CL", url = "https://www.mop.gob.cl/" },
+  { slug = "mtt", nombre = "Ministerio de Transportes", categoria = "Gobierno", pais = "CL", url = "https://www.mtt.gob.cl/" },
+  { slug = "sag", nombre = "SAG", categoria = "Gobierno", pais = "CL", url = "https://www.sag.gob.cl/" },
+  { slug = "dgac", nombre = "DGAC", categoria = "Gobierno", pais = "CL", url = "https://www.dgac.gob.cl/" },
+  { slug = "senadis", nombre = "Senadis", categoria = "Gobierno", pais = "CL", url = "https://www.senadis.gob.cl/" },
+  { slug = "sernameg", nombre = "SernamEG", categoria = "Gobierno", pais = "CL", url = "https://www.sernameg.gob.cl/" },
+  { slug = "injuv", nombre = "Injuv", categoria = "Gobierno", pais = "CL", url = "https://www.injuv.gob.cl/" },
+
+  # ---------------------------------------------------------------- salud, previsión y superintendencias
+  { slug = "minsal", nombre = "Ministerio de Salud", categoria = "Salud y previsión", pais = "CL", url = "https://www.minsal.cl/" },
+  # isp (ispch.cl): quitado el 19-11-2026, corta la conexión a robots aunque funciona en navegador.
+  { slug = "superintendencia-salud", nombre = "Superintendencia de Salud", categoria = "Salud y previsión", pais = "CL", url = "https://www.superdesalud.gob.cl/" },
+  { slug = "superintendencia-pensiones", nombre = "Superintendencia de Pensiones", categoria = "Salud y previsión", pais = "CL", url = "https://www.spensiones.cl/" },
+  { slug = "suseso", nombre = "Suseso (Seguridad Social)", categoria = "Salud y previsión", pais = "CL", url = "https://www.suseso.cl/", alias = ["licencias medicas"] },
+  { slug = "sec", nombre = "SEC (Electricidad y Combustibles)", categoria = "Servicios básicos", pais = "CL", url = "https://www.sec.cl/", alias = ["cortes de luz"] },
+  { slug = "siss", nombre = "SISS (Servicios Sanitarios)", categoria = "Servicios básicos", pais = "CL", url = "https://www.siss.gob.cl/", alias = ["cortes de agua"] },
+  { slug = "superintendencia-educacion", nombre = "Superintendencia de Educación", categoria = "Educación", pais = "CL", url = "https://www.supereduc.cl/" },
+  { slug = "superir", nombre = "Superintendencia de Insolvencia", categoria = "Gobierno", pais = "CL", url = "https://www.superir.gob.cl/" },
+
+  # ---------------------------------------------------------------- educación pública
+  { slug = "ayuda-mineduc", nombre = "Ayuda Mineduc", categoria = "Educación", pais = "CL", url = "https://www.ayudamineduc.cl/" },
+  { slug = "beneficios-estudiantiles", nombre = "Beneficios Estudiantiles (FUAS)", categoria = "Educación", pais = "CL", url = "https://portal.beneficiosestudiantiles.cl/", alias = ["fuas", "gratuidad", "becas"] },
+  { slug = "admision-escolar", nombre = "Sistema de Admisión Escolar", categoria = "Educación", pais = "CL", url = "https://www.sistemadeadmisionescolar.cl/", alias = ["sae"] },
+
+  # ---------------------------------------------------------------- emergencias
+  { slug = "senapred", nombre = "Senapred", categoria = "Gobierno", pais = "CL", url = "https://senapred.cl/", alias = ["onemi", "emergencia"] },
+  { slug = "shoa", nombre = "SHOA (tsunamis)", categoria = "Gobierno", pais = "CL", url = "https://www.shoa.cl/" },
+  { slug = "sismologia", nombre = "Centro Sismológico Nacional", categoria = "Gobierno", pais = "CL", url = "https://www.sismologia.cl/", alias = ["temblor", "sismo"] },
+  { slug = "meteochile", nombre = "Meteochile", categoria = "Gobierno", pais = "CL", url = "https://www.meteochile.gob.cl/" },
+
+  # ---------------------------------------------------------------- municipios grandes
+  { slug = "muni-santiago", nombre = "Municipalidad de Santiago", categoria = "Municipios", pais = "CL", url = "https://www.munistgo.cl/" },
+  { slug = "muni-las-condes", nombre = "Municipalidad de Las Condes", categoria = "Municipios", pais = "CL", url = "https://www.lascondes.cl/" },
+  { slug = "muni-providencia", nombre = "Municipalidad de Providencia", categoria = "Municipios", pais = "CL", url = "https://providencia.cl/" },
+  { slug = "muni-maipu", nombre = "Municipalidad de Maipú", categoria = "Municipios", pais = "CL", url = "https://www.municipalidadmaipu.cl/" },
+  { slug = "muni-puente-alto", nombre = "Municipalidad de Puente Alto", categoria = "Municipios", pais = "CL", url = "https://www.mpuentealto.cl/" },
+  { slug = "muni-valparaiso", nombre = "Municipalidad de Valparaíso", categoria = "Municipios", pais = "CL", url = "https://www.municipalidaddevalparaiso.cl/" },
+  { slug = "muni-vina", nombre = "Municipalidad de Viña del Mar", categoria = "Municipios", pais = "CL", url = "https://www.vinadelmarchile.cl/" },
+  { slug = "muni-concepcion", nombre = "Municipalidad de Concepción", categoria = "Municipios", pais = "CL", url = "https://www.concepcion.cl/" },
+]

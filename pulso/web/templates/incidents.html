@@ -1,0 +1,34 @@
+{% extends "base.html" %}
+{% from "_state.html" import state_text %}
+{% from "_timeline.html" import timeline %}
+{% block title %}Incidentes recientes | isdown{% endblock %}
+{% block content %}
+<h1>Incidentes recientes</h1>
+<section class="board">
+{% if incidents %}
+<div class="table-wrap"><table>
+  <thead><tr><th scope="col">Servicio</th><th scope="col">Inicio</th><th scope="col">Duración</th><th scope="col">Resumen</th><th scope="col" class="state">Peor estado</th></tr></thead>
+  <tbody>{% for i in incidents %}
+    <tr class="row-{{ i.peak_state }}"><td><a href="/s/{{ i.service.slug }}">{{ i.service.name }}</a></td><td>{{ i.started_at|fecha }}</td>
+      <td>{% if i.ended_at %}{{ ((i.ended_at - i.started_at).total_seconds() // 60)|int }} min{% else %}<strong>en curso</strong>{% endif %}</td>
+      <td class="meta">{% if i.timeline and i.timeline|length > 1 %}<details><summary>{{ i.summary }}</summary>{{ timeline(i) }}</details>{% else %}{{ i.summary }}{% endif %}</td><td class="state">{{ state_text(i.peak_state) }}</td></tr>
+  {% endfor %}</tbody>
+</table></div>
+{% else %}<p class="plate plate--calm">Sin incidentes registrados.</p>{% endif %}
+</section>
+
+{% if signals %}
+<section class="board" aria-labelledby="h-senales">
+  <h2 id="h-senales">Caídas de internet por país u operador (últimos 2 días)</h2>
+  <div class="table-wrap"><table>
+    <thead><tr><th scope="col">Dónde</th><th scope="col">Desde</th><th scope="col">Hasta</th><th scope="col">Fuente</th></tr></thead>
+    <tbody>{% for g in signals %}
+      <tr class="{{ 'row-problemas' if not g.ended_at else '' }}"><td><strong>{{ g.name }}</strong>{% if g.scope == 'asn' %} <span class="meta">(AS{{ g.code }})</span>{% endif %}</td>
+        <td>{{ g.started_at|fecha }}</td><td>{% if g.ended_at %}{{ g.ended_at|fecha }}{% else %}<strong>en curso</strong>{% endif %}</td>
+        <td><a href="{{ g.url }}" rel="nofollow noopener" target="_blank">{{ SOURCE_NAME.get(g.source, g.source) }}</a></td></tr>
+    {% endfor %}</tbody>
+  </table></div>
+  <p class="meta">Datos de terceros, mostrados con su fuente. Detectan caídas de redes completas, no de un sitio en particular.</p>
+</section>
+{% endif %}
+{% endblock %}

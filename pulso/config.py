@@ -1,0 +1,87 @@
+"""Configuración por variables de entorno con prefijo PULSO_ (ver .env.example)."""
+from __future__ import annotations
+
+from functools import lru_cache
+
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+
+class Settings(BaseSettings):
+    model_config = SettingsConfigDict(env_prefix="PULSO_", env_file=".env", extra="ignore")
+
+    env: str = "desarrollo"
+    database_url: str = "postgresql+psycopg://pulso:pulso@localhost:5432/pulso"
+    public_url: str = "http://localhost:8090"
+    site_name: str = "isdown"
+    catalog_path: str = "catalog"
+
+    # Sondas (revisores en distintas regiones)
+    checker_token: str = ""  # secreto compartido entre el servidor central y las sondas
+    checker_region: str = "local"
+    central_url: str = "http://localhost:8090"
+    check_interval_seconds: int = 60
+    check_timeout_seconds: float = 10.0
+    check_concurrency: int = 32
+    user_agent: str = "isdownMonitor/1.0 (+https://isdown.duckdns.org/metodologia)"
+
+    # Motor de estado
+    # Una sonda se da por activa si reportó en estos minutos. Debe superar 2 ciclos de la sonda
+    # más lenta (la de Google gratuita revisa cada 120 s).
+    region_alive_minutes: int = 6
+    incident_close_minutes: int = 5
+    report_window_minutes: int = 15
+    report_min_spike: int = 5
+
+    # Reportes de usuarios
+    report_ip_salt: str = ""  # se combina con la fecha: el hash de IP cambia cada día
+    report_per_service_minutes: int = 10
+    report_per_ip_hour: int = 10
+
+    # Panel de administración. Genere el hash con:  python -m pulso.cli hash-clave
+    admin_password_hash: str = ""  # vacío = panel desactivado
+    secret_key: str = ""  # firma de la cookie del panel
+    cookie_secure: bool = False  # true detrás de HTTPS
+
+    # Señales externas (desactivadas: revise licencias en docs/fuentes.md antes de activar)
+    ioda_enabled: bool = False  # IODA (Georgia Tech): "All Rights Reserved", pida permiso
+    cloudflare_radar_token: str = ""  # Cloudflare Radar: datos CC BY-NC 4.0 (no comercial)
+    signal_countries: str = "CL,AR,MX,PE,CO,BR"
+
+    # Ubicación aproximada de los reportes (la IP nunca se guarda)
+    geo_source: str = "ninguna"  # ninguna | dbip | cloudflare
+    geoip_db_path: str = "data/dbip-city-lite.mmdb"
+
+    # Avisos al operador por Telegram (opcional)
+    telegram_bot_token: str = ""
+    telegram_chat_id: str = ""
+    contact_email: str = ""  # aparece en la página de términos
+
+    # Simulacro: host interno que la sonda puede revisar aunque sea privado (solo pruebas)
+    simulacro_host: str = ""
+
+    # Retención
+    raw_checks_hours: int = 48
+    aggregates_days: int = 90
+    reports_days: int = 30
+
+    @property
+    def is_dev(self) -> bool:
+        return self.env in ("desarrollo", "pruebas")
+
+
+@lru_cache
+def get_settings() -> Settings:
+    s = Settings()
+    if not s.checker_token and not s.is_dev:
+        raise RuntimeError("Defina PULSO_CHECKER_TOKEN")
+    if not s.checker_token:
+        s.checker_token = "solo-desarrollo"
+    if not s.secret_key:
+        if not s.is_dev:
+            raise RuntimeError("Defina PULSO_SECRET_KEY")
+        s.secret_key = "solo-desarrollo-clave-del-panel"
+    if not s.report_ip_salt:
+        if not s.is_dev:
+            raise RuntimeError("Defina PULSO_REPORT_IP_SALT")
+        s.report_ip_salt = "solo-desarrollo"
+    return s

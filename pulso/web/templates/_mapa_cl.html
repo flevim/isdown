@@ -1,0 +1,10 @@
+{% macro mapa_cl(m, titulo) -%}
+<figure class="cl-map{{ ' cl-map--vacio' if not m.total }}" aria-label="{{ titulo }}">
+  <ol>
+    {% for f in m.filas %}
+    <li class="cl-map__row cl-map__row--{{ f.nivel }}"><span class="cl-map__cell" aria-hidden="true"></span><span class="cl-map__name">{{ f.nombre }}</span><span class="cl-map__n">{{ f.n if f.n else '' }}</span></li>
+    {% endfor %}
+  </ol>
+  <figcaption class="meta">{% if m.total %}{{ m.total }} reporte{{ 's' if m.total != 1 }} desde Chile en la última hora{% if m.sin_region %} ({{ m.sin_region }} sin región conocida){% endif %}.{% else %}Sin reportes desde Chile en la última hora.{% endif %} De norte a sur; ubicación aproximada, sin guardar la IP.</figcaption>
+</figure>
+{%- endmacro %}

@@ -1,0 +1,34 @@
+{% extends "base.html" %}
+{% block title %}Términos, privacidad y contacto | isdown{% endblock %}
+{% block description %}Qué es isdown, cómo usamos los datos, qué información guardamos y cómo pedir una corrección.{% endblock %}
+{% block content %}
+<div class="prose">
+<h1>Términos, privacidad y contacto</h1>
+
+<h2>Qué es isdown</h2>
+<p>isdown es un sitio informativo que muestra si un servicio en línea parece estar funcionando, según mediciones propias, las páginas de estado oficiales de cada empresa y los reportes de las personas.</p>
+<p>La información es referencial y puede tener errores o retrasos. No reemplaza los canales oficiales de cada empresa ni sirve como prueba de una falla. No tomes decisiones importantes basándote solo en lo que muestra isdown.</p>
+
+<h2>Marcas</h2>
+<p>isdown no está afiliado a ninguna de las empresas o instituciones que muestra. Sus nombres se usan solo para identificar el servicio del que se informa. Las marcas pertenecen a sus dueños.</p>
+
+<h2>Qué datos guardamos</h2>
+<ul>
+  <li><strong>Reportes:</strong> el servicio, el tipo de problema, la hora y una ubicación aproximada (país, región y ciudad) calculada en el momento a partir de la conexión. <strong>No guardamos tu dirección IP</strong>: solo una huella que cambia cada día, para evitar reportes repetidos.</li>
+  <li><strong>Sin cookies ni rastreadores</strong> en el sitio público. El panel de administración usa una cookie de sesión solo para su operador.</li>
+  <li><strong>Mediciones:</strong> las respuestas de los sitios a nuestras sondas, que se borran a las 48 horas; los promedios se guardan 90 días y los reportes 30 días.</li>
+</ul>
+
+<h2>Correcciones</h2>
+<p>Si representas a una empresa o institución y crees que un dato es incorrecto, escríbenos{% if contact_email %} a <a href="mailto:{{ contact_email }}">{{ contact_email }}</a>{% endif %} con el servicio, la hora y lo que observaste. Revisamos cada solicitud.</p>
+
+<h2>Fuentes</h2>
+<ul>
+  <li>Geolocalización: <a href="https://db-ip.com" rel="noopener">IP Geolocation by DB-IP</a> (CC BY 4.0).</li>
+  <li>Páginas de estado oficiales de cada empresa, enlazadas en la página de cada servicio.</li>
+</ul>
+
+<h2>Contacto</h2>
+<p>{% if contact_email %}<a href="mailto:{{ contact_email }}">{{ contact_email }}</a>{% else %}Pronto publicaremos un correo de contacto.{% endif %}</p>
+</div>
+{% endblock %}

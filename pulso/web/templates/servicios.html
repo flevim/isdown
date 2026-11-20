@@ -1,0 +1,57 @@
+{% extends "base.html" %}
+{% from "_state.html" import state_text %}
+{% block title %}Todos los servicios: estado en tiempo real | isdown{% endblock %}
+{% block content %}
+<section class="sign">
+  <div>
+    <h1>Todos los servicios</h1>
+    <p class="live">Estado en tiempo real de {{ total }} servicios, medido desde {{ regions|length }} {{ 'ubicación' if regions|length == 1 else 'ubicaciones' }}{% if regions %} ({{ regions|map(attribute='name')|join(', ') }}){% endif %}.</p>
+    <div class="refresh">
+      <a href="" class="btn btn--quiet" data-actualizar>Actualizar</a>
+      <p class="meta" data-actualizado>Se actualiza solo cada minuto.</p>
+    </div>
+  </div>
+  <form class="search" action="/servicios" method="get" role="search">
+    <label for="q" class="visually-hidden">Buscar servicio</label>
+    <input id="q" name="q" type="search" value="{{ q }}" placeholder="Busca un servicio: WhatsApp, BancoEstado, SII…" autocomplete="off">
+    <select name="pais" aria-label="País">
+      <option value="">Todos los países</option>
+      {% for code, name in COUNTRY.items() if code != 'global' %}<option value="{{ code }}" {% if pais == code %}selected{% endif %}>{{ name }}</option>{% endfor %}
+    </select>
+    <button type="submit" class="btn btn--primary">Buscar</button>
+  </form>
+</section>
+
+{% if incidents %}
+<section class="plate plate--alert" aria-labelledby="ahora">
+  <h2 id="ahora">Problemas en curso</h2>
+  <div class="table-wrap">
+  <table>
+    <thead><tr><th scope="col">Servicio</th><th scope="col">Desde</th><th scope="col">Posible causa</th><th scope="col" class="state">Estado</th></tr></thead>
+    <tbody>
+    {% for inc in incidents %}
+      {% set ist = inc.service.state.state if inc.service.state else 'desconocido' %}
+      <tr class="row-{{ ist }}" data-slug="{{ inc.service.slug }}">
+        <td><a href="/s/{{ inc.service.slug }}"><strong>{{ inc.service.name }}</strong></a></td>
+        <td class="figure">{{ inc.started_at|hace }}</td>
+        <td>{% if inc.cause_provider %}{{ provider_name(inc.cause_provider) }}{% endif %}</td>
+        <td class="state">{{ state_text(ist) }}</td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  </div>
+</section>
+{% elif not q %}
+<section class="plate plate--calm"><p>No detectamos problemas importantes en este momento.</p></section>
+{% endif %}
+
+{% if q and aproximado %}
+<p class="plate plate--calm">No encontramos exactamente «{{ q }}». Quizás buscabas alguno de estos:</p>
+{% endif %}
+{% if q and total == 0 %}
+<p class="plate plate--calm">No encontramos «{{ q }}». isdown aún no vigila ese servicio.</p>
+{% endif %}
+
+{% include "_board.html" %}
+{% endblock %}

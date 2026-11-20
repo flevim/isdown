@@ -1,0 +1,352 @@
+"""Sonda: revisa los servicios del catálogo desde una región y envía los resultados al servidor
+central. Se instala una por región (un VPS barato en cada país).
+
+    PULSO_CHECKER_REGION=santiago PULSO_CENTRAL_URL=https://pulso.example \\
+    PULSO_CHECKER_TOKEN=... python -m pulso.checker
+
+Reglas de cortesía y seguridad:
+* Una petición HEAD (o GET de máx. 32 KB si HEAD no se acepta) por servicio y minuto.
+* User-Agent identificado, sin cookies, sin JavaScript, sin proxies del entorno.
+* Solo https/http en puertos 80/443; rechaza nombres que resuelven a IP no públicas (SSRF) y se
+  conecta a la IP ya validada (evita DNS rebinding). Redirecciones manuales, máx. 5.
+"""
+from __future__ import annotations
+
+import hmac
+import ipaddress
+import logging
+import socket
+import html
+import re
+import time
+from concurrent.futures import ThreadPoolExecutor
+from dataclasses import dataclass, field
+from urllib.parse import urljoin, urlsplit
+
+import httpx
+
+from .config import get_settings
+
+log = logging.getLogger("pulso.sonda")
+
+FAIL_KINDS = {"dns", "timeout", "conexion", "tls", "http_5xx", "otro"}
+MAX_BODY = 32 * 1024
+# Redirección escondida en el HTML (<meta http-equiv="refresh" content="0; url=...">): algunos sitios
+# públicos responden 200 con una página de paso que manda al sitio real (tcchile.cl → www1...).
+META_BYTES = 8 * 1024
+META_RE = re.compile(rb"""<meta[^>]+http-equiv\s*=\s*["']?refresh["']?[^>]*>|<meta[^>]+content\s*=\s*["'][^"']*url\s*=[^>]*http-equiv\s*=\s*["']?refresh[^>]*>""", re.I)
+META_URL_RE = re.compile(rb"""content\s*=\s*["']?\s*(\d+)\s*[;,]\s*url\s*=\s*['"]?\s*([^"'>\s]+)""", re.I)
+NOSCRIPT_RE = re.compile(rb"<noscript\b.*?(?:</noscript\s*>|\Z)", re.I | re.S)
+# Páginas de error que en realidad son frenos a robots: el sitio responde, pero no a sondas. Se tratan
+# como "bloqueado" (igual que un 403/429), no como caída. Ej.: Prime Video responde 503 con la página
+# genérica de Amazon a los robots y 200 a los navegadores en el mismo segundo.
+ANTI_ROBOTS = [
+    re.compile(rb"images-amazon\.com/images/G/\d+/website/errors/503", re.I),
+    re.compile(rb"to discuss automated access to amazon data", re.I),
+    re.compile(rb"Request unsuccessful\. Incapsula incident", re.I),
+    re.compile(rb"Pardon Our Interruption", re.I),
+    re.compile(rb"(cf-chl-|challenge-platform|Just a moment\.\.\.</title>)", re.I),
+    re.compile(rb"(captcha-delivery\.com|geo\.captcha|px-captcha|_Incapsula_Resource)", re.I),
+]
+
+
+def es_anti_robots(body: bytes) -> bool:
+    return any(p.search(body[:MAX_BODY]) for p in ANTI_ROBOTS)
+
+
+SIN_META_TTL = 3600  # una página revisada sin meta refresh no se vuelve a leer en 1 h
+_sin_meta: dict[str, float] = {}
+
+
+def meta_refresh(body: bytes) -> str | None:
+    """Destino de un <meta http-equiv="refresh"> inmediato (≤ 5 s), o None.
+
+    Ignora los que están dentro de <noscript>: son para navegadores sin JavaScript (Mercado Pago,
+    Facebook, Google, X los usan) y un navegador normal no los sigue."""
+    body = NOSCRIPT_RE.sub(b"", body[:META_BYTES])
+    for tag in META_RE.finditer(body):
+        m = META_URL_RE.search(tag.group(0))
+        if m and int(m.group(1)) <= 5:
+            return html.unescape(m.group(2).decode("utf-8", "replace")).strip()
+    return None
+
+# Cabeceras que delatan el CDN o la plataforma.
+CDN_HEADERS = [
+    ("cf-ray", None, "cloudflare"),
+    ("x-amz-cf-id", None, "aws"),
+    ("x-amz-cf-pop", None, "aws"),
+    ("x-vercel-id", None, "vercel"),
+    ("x-nf-request-id", None, "netlify"),
+    ("x-akamai-transformed", None, "akamai"),
+    ("akamai-grn", None, "akamai"),
+    ("x-fastly-request-id", None, "fastly"),
+    ("x-served-by", "cache-", "fastly"),
+    ("server", "cloudflare", "cloudflare"),
+    ("server", "akamaighost", "akamai"),
+    ("server", "cloudfront", "aws"),
+    ("server", "awselb", "aws"),
+    ("server", "gws", "google"),
+    ("server", "gfe", "google"),
+    ("server", "esf", "google"),
+    ("server", "github.com", "github"),
+    ("x-azure-ref", None, "azure"),
+    ("x-msedge-ref", None, "azure"),
+    ("x-fb-debug", None, "meta"),
+]
+
+
+class Blocked(Exception):
+    pass
+
+
+def is_public_ip(ip: str) -> bool:
+    try:
+        a = ipaddress.ip_address(ip)
+    except ValueError:
+        return False
+    if isinstance(a, ipaddress.IPv6Address) and a.ipv4_mapped:
+        a = a.ipv4_mapped
+    return a.is_global and not (a.is_multicast or a.is_reserved or a.is_loopback or a.is_link_local
+                                or a.is_private or a.is_unspecified)
+
+
+def resolve_public(host: str) -> list[str]:
+    try:
+        ipaddress.ip_address(host)
+        ips = [host]
+    except ValueError:
+        try:
+            infos = socket.getaddrinfo(host, None, proto=socket.IPPROTO_TCP)
+        except socket.gaierror as exc:
+            raise LookupError(str(exc)) from exc
+        ips = list(dict.fromkeys(i[4][0] for i in infos))
+    # Preferir IPv4 (muchas redes de servidores no tienen IPv6).
+    ips.sort(key=lambda x: ":" in x)
+    bad = [ip for ip in ips if not is_public_ip(ip)]
+    if bad:
+        raise Blocked("apunta a direcciones no públicas: " + ", ".join(bad))
+    return ips
+
+
+def detect_cdn(headers: httpx.Headers) -> str | None:
+    for name, contains, key in CDN_HEADERS:
+        v = headers.get(name)
+        if v is None:
+            continue
+        if contains is None or contains in v.lower():
+            return key
+    return None
+
+
+@dataclass
+class Result:
+    kind: str = "otro"
+    status_code: int | None = None
+    latency_ms: int | None = None
+    detail: str = ""
+    cdn: str | None = None
+    ip: str | None = None
+    hops: list = field(default_factory=list)
+    incomplete_chain: bool = False
+    final_host: str = ""
+
+    @property
+    def failed(self) -> bool:
+        return self.kind in FAIL_KINDS
+
+
+def _classify_status(code: int) -> str:
+    if code < 400:
+        return "ok"
+    if code in (401, 403, 406, 429, 451):
+        return "bloqueado"  # responde, pero filtra robots: NO es una caída
+    if code < 500:
+        return "http_4xx"
+    return "http_5xx"
+
+
+def resolve_any(host: str) -> list[str]:
+    try:
+        return list(dict.fromkeys(i[4][0] for i in socket.getaddrinfo(host, None, proto=socket.IPPROTO_TCP)))
+    except socket.gaierror as exc:
+        raise LookupError(str(exc)) from exc
+
+
+def check_url(url: str, timeout: float = 10.0, user_agent: str = "isdownMonitor/1.0", max_redirects: int = 5,
+              simulacro_host: str = "") -> Result:
+    res = _check(url, timeout, user_agent, max_redirects, simulacro_host)
+    # Si falla tras redirigir a otro dominio, se dice cuál (p. ej. tcchile.cl → www1.tribunalconstitucional.cl).
+    inicio = (urlsplit(url).hostname or "").rstrip(".")
+    if res.failed and res.final_host and res.final_host != inicio:
+        res.detail = f"{res.detail} en {res.final_host}"[:200]
+    return res
+
+
+def _check(url: str, timeout: float, user_agent: str, max_redirects: int, simulacro_host: str) -> Result:
+    res = Result()
+    current = url
+    t_start = time.perf_counter()
+    for _ in range(max_redirects + 1):
+        parts = urlsplit(current)
+        if parts.scheme not in ("http", "https") or parts.username or parts.password:
+            res.kind, res.detail = "otro", "redirección a un destino no permitido"
+            return res
+        host = (parts.hostname or "").rstrip(".")
+        res.final_host = host
+        port = parts.port or (443 if parts.scheme == "https" else 80)
+        # Excepción explícita para el simulacro: un único host interno configurado a mano
+        # (PULSO_SIMULACRO_HOST). Sin esa variable, la protección SSRF aplica a todo.
+        simulacro = bool(simulacro_host) and host == simulacro_host
+        if port not in (80, 443) and not simulacro:
+            res.kind, res.detail = "otro", f"puerto {port} no permitido"
+            return res
+        try:
+            ips = resolve_any(host) if simulacro else resolve_public(host)
+        except Blocked as exc:
+            res.kind, res.detail = "otro", str(exc)[:200]
+            return res
+        except LookupError as exc:
+            res.kind, res.detail = "dns", f"no resuelve: {exc}"[:200]
+            return res
+        ip = ips[0]
+        res.ip = ip
+        target = f"{parts.scheme}://{'[' + ip + ']' if ':' in ip else ip}:{port}{parts.path or '/'}"
+        if parts.query:
+            target += "?" + parts.query
+        headers = {"Host": host, "User-Agent": user_agent, "Accept": "text/html,*/*;q=0.5",
+                   "Accept-Language": "es-CL,es;q=0.9,en;q=0.5"}
+        ext = {"sni_hostname": host} if parts.scheme == "https" else {}
+        def fetch(verify: bool) -> httpx.Response:
+            with httpx.Client(timeout=timeout, follow_redirects=False, trust_env=False, verify=verify) as c:
+                r = c.request("HEAD", target, headers=headers, extensions=ext)
+                via_head = True
+                if r.status_code in (403, 405, 501) or r.status_code >= 500:
+                    via_head = False
+                    with c.stream("GET", target, headers=headers, extensions=ext) as g:
+                        cuerpo = b""
+                        for chunk in g.iter_bytes():
+                            cuerpo += chunk
+                            if len(cuerpo) >= MAX_BODY:
+                                break
+                        r = g
+                        r.extensions["cuerpo"] = cuerpo[:MAX_BODY]
+                # ¿Página de paso con meta refresh? Solo HTML chico o sin tamaño, y como mucho una vez por hora.
+                ctype = r.headers.get("content-type", "")
+                size = r.headers.get("content-length")
+                if (via_head and 200 <= r.status_code < 300 and "html" in ctype.lower()
+                        and (size is None or (size.isdigit() and int(size) < 16384))
+                        and _sin_meta.get(current, 0) < time.time()):
+                    body = b""
+                    with c.stream("GET", target, headers=headers, extensions=ext) as g:
+                        for chunk in g.iter_bytes():
+                            body += chunk
+                            if len(body) >= META_BYTES:
+                                break
+                    destino = meta_refresh(body)
+                    if destino:
+                        r.headers["location"] = destino
+                        r.extensions["meta_refresh"] = True
+                    else:
+                        _sin_meta[current] = time.time() + SIN_META_TTL
+                return r
+
+        try:
+            try:
+                r = fetch(verify=True)
+            except httpx.ConnectError as exc:
+                # Cadena incompleta: el servidor no envía el certificado intermedio (común en sitios
+                # públicos). El navegador lo completa solo; aquí se reintenta sin verificar la cadena.
+                # Un certificado vencido o de otro dominio NO entra aquí y sigue siendo falla.
+                if "unable to get local issuer certificate" not in str(exc):
+                    raise
+                r = fetch(verify=False)
+                res.incomplete_chain = True
+        except httpx.ConnectTimeout:
+            res.kind, res.detail = "timeout", f"sin respuesta en {timeout:.0f} s (conexión)"
+            return res
+        except httpx.TimeoutException:
+            res.kind, res.detail = "timeout", f"sin respuesta en {timeout:.0f} s"
+            return res
+        except httpx.ConnectError as exc:
+            msg = str(exc)
+            if "CERTIFICATE" in msg.upper() or "SSL" in msg.upper():
+                res.kind, res.detail = "tls", ("certificado vencido" if "expired" in msg else "error de certificado/TLS")
+            else:
+                res.kind, res.detail = "conexion", "conexión rechazada o red inalcanzable"
+            return res
+        except httpx.HTTPError as exc:
+            res.kind, res.detail = "otro", f"{type(exc).__name__}"[:200]
+            return res
+        res.hops.append(r.status_code)
+        res.cdn = res.cdn or detect_cdn(r.headers)
+        loc = r.headers.get("location")
+        if (r.status_code in (301, 302, 303, 307, 308) or r.extensions.get("meta_refresh")) and loc:
+            nxt = urljoin(current, loc)
+            # Como hacen los navegadores modernos: una redirección de https a http del mismo dominio
+            # se intenta por https (muchos sitios públicos redirigen a http con el puerto 80 cerrado).
+            np_ = urlsplit(nxt)
+            if parts.scheme == "https" and np_.scheme == "http" and (np_.hostname or "").rstrip(".") == host:
+                nxt = "https" + nxt[4:]
+            current = nxt
+            continue
+        res.status_code = r.status_code
+        res.kind = _classify_status(r.status_code)
+        if res.kind in ("http_5xx", "http_4xx") and es_anti_robots(r.extensions.get("cuerpo", b"")):
+            res.kind = "bloqueado"
+            res.latency_ms = int((time.perf_counter() - t_start) * 1000)
+            res.detail = f"HTTP {r.status_code}: página anti-robots (el sitio responde, pero frena a las sondas)"
+            return res
+        res.latency_ms = int((time.perf_counter() - t_start) * 1000)
+        res.detail = f"HTTP {r.status_code}" + (" (certificado con cadena incompleta)" if res.incomplete_chain else "")
+        return res
+    # Un bucle de redirecciones es una respuesta del servidor (suele exigir cookies o depender del
+    # país), no una caída: se trata como "responde pero filtra robots".
+    res.kind, res.detail = "bloqueado", "redirige en bucle a los robots"
+    res.latency_ms = int((time.perf_counter() - t_start) * 1000)
+    return res
+
+
+# ------------------------------------------------------------------ bucle de la sonda
+def auth_header(token: str, region: str) -> dict:
+    sig = hmac.new(token.encode(), region.encode(), "sha256").hexdigest()
+    return {"X-Pulso-Region": region, "X-Pulso-Firma": sig}
+
+
+def run_forever() -> None:
+    cfg = get_settings()
+    base = cfg.central_url.rstrip("/")
+    hdr = auth_header(cfg.checker_token, cfg.checker_region)
+    targets: list[dict] = []
+    last_targets = 0.0
+    log.info("sonda %s → %s", cfg.checker_region, base)
+    with ThreadPoolExecutor(max_workers=cfg.check_concurrency) as pool:
+        while True:
+            t0 = time.monotonic()
+            try:
+                if not targets or t0 - last_targets > 60:  # servicios nuevos llegan en ~1 minuto
+                    r = httpx.get(f"{base}/api/interno/objetivos", headers=hdr, timeout=20, trust_env=False)
+                    r.raise_for_status()
+                    targets, last_targets = r.json(), t0
+                results = list(pool.map(lambda t: (t, check_url(t["url"], cfg.check_timeout_seconds, cfg.user_agent,
+                                                                simulacro_host=cfg.simulacro_host)),
+                                        targets))
+                payload = [{"service_id": t["id"], "kind": x.kind, "status_code": x.status_code,
+                            "latency_ms": x.latency_ms, "detail": x.detail, "cdn": x.cdn, "ip": x.ip}
+                           for t, x in results]
+                r = httpx.post(f"{base}/api/interno/resultados", json=payload, headers=hdr, timeout=30, trust_env=False)
+                r.raise_for_status()
+                fails = sum(1 for _, x in results if x.failed)
+                log.info("%d revisados, %d con falla, %.1f s", len(results), fails, time.monotonic() - t0)
+            except Exception as exc:  # el servidor central puede estar caído: se reintenta
+                log.warning("ciclo fallido: %s", exc)
+            time.sleep(max(5.0, cfg.check_interval_seconds - (time.monotonic() - t0)))
+
+
+def main() -> None:
+    logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
+    logging.getLogger("httpx").setLevel(logging.WARNING)
+    run_forever()
+
+
+if __name__ == "__main__":
+    main()

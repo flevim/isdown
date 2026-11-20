@@ -1,0 +1,22 @@
+{% from "_state.html" import state_text %}
+{% for cat, rows in cats %}
+<section class="board" id="{{ cat|slug_id }}" aria-labelledby="cat-{{ loop.index }}" data-board>
+  <h2 id="cat-{{ loop.index }}">{{ cat }}</h2>
+  <div class="table-wrap">
+  <table>
+    <thead><tr><th scope="col">Servicio</th><th scope="col" class="col-country">País</th><th scope="col" class="num col-reports">Reportes</th><th scope="col" class="state col-state">Estado</th></tr></thead>
+    <tbody>
+    {% for svc, st in rows %}
+      {% set state = st.state if st else 'desconocido' %}
+      <tr class="row-{{ state }}" data-slug="{{ svc.slug }}" data-pais="{{ svc.country }}">
+        <td><a href="/s/{{ svc.slug }}">{{ svc.name }}</a></td>
+        <td class="country col-country">{{ COUNTRY.get(svc.country, svc.country) }}</td>
+        <td class="num">{% if st and st.reports_recent %}{{ st.reports_recent }}{% endif %}</td>
+        <td class="state">{{ state_text(state) }}</td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  </div>
+</section>
+{% endfor %}

@@ -1,0 +1,62 @@
+{% extends "base.html" %}
+{% block title %}{{ 'Editar ' + svc.name if svc else 'Agregar servicio' }} | Panel de isdown{% endblock %}
+{% block content %}
+<p class="crumb"><a href="/admin">Catálogo</a></p>
+<h1>{{ 'Editar ' + svc.name if svc else 'Agregar servicio' }}</h1>
+{% if error %}<p class="form-error" role="alert">{{ error }}</p>{% endif %}
+<form method="post" action="{{ '/admin/servicios/' ~ svc.id if svc else '/admin/servicios/nuevo' }}" class="form form--wide">
+  <input type="hidden" name="csrf" value="{{ csrf }}">
+  <div class="form-grid">
+    <div>
+      <label for="f-nombre">Nombre</label>
+      <input id="f-nombre" name="nombre" value="{{ v.nombre or '' }}" required maxlength="120">
+    </div>
+    <div>
+      <label for="f-slug">Identificador en la URL</label>
+      <input id="f-slug" name="slug" value="{{ v.slug or '' }}" {% if svc %}readonly{% endif %} required pattern="[a-z0-9][a-z0-9-]*" maxlength="80">
+      <p class="hint">{% if svc %}No se cambia: lo usan los enlaces públicos (/s/{{ svc.slug }}).{% else %}Minúsculas, números y guiones. Ej.: banco-estado{% endif %}</p>
+    </div>
+    <div>
+      <label for="f-url">URL que revisan las sondas</label>
+      <input id="f-url" name="url" type="url" value="{{ v.url or '' }}" required placeholder="https://www.ejemplo.cl/">
+      <p class="hint">La página de inicio pública, con https.</p>
+    </div>
+    <div>
+      <label for="f-cat">Categoría</label>
+      <select id="f-cat" name="categoria">{% for c in CATEGORIES %}<option {% if v.categoria == c %}selected{% endif %}>{{ c }}</option>{% endfor %}</select>
+    </div>
+    <div>
+      <label for="f-pais">País</label>
+      <select id="f-pais" name="pais">{% for c in COUNTRIES %}<option value="{{ c }}" {% if v.pais == c %}selected{% endif %}>{{ COUNTRY.get(c, c) }}</option>{% endfor %}</select>
+    </div>
+    <div>
+      <label for="f-alias">Otros nombres para la búsqueda</label>
+      <input id="f-alias" name="alias" value="{{ v.alias or '' }}" placeholder="cuenta rut, webpay">
+      <p class="hint">Separados por coma.</p>
+    </div>
+    <div>
+      <label for="f-oficial">Página de estado oficial (opcional)</label>
+      <input id="f-oficial" name="estado_oficial" value="{{ v.estado_oficial or '' }}" placeholder="statuspage:https://status.ejemplo.com">
+      <p class="hint">statuspage:URL, o gcp, aws, azure.</p>
+    </div>
+    <div>
+      <label for="f-asn">Redes del operador, ASN (opcional)</label>
+      <input id="f-asn" name="asn" value="{{ v.asn or '' }}" placeholder="7418" inputmode="numeric">
+      <p class="hint">Solo para empresas de internet o telefonía. Separados por coma.</p>
+    </div>
+    <div>
+      <label for="f-prov">Clave de proveedor (opcional)</label>
+      <input id="f-prov" name="proveedor" value="{{ v.proveedor or '' }}" placeholder="cloudflare">
+      <p class="hint">Solo si otros servicios dependen de este (nube, CDN, DNS).</p>
+    </div>
+    <div class="check">
+      <input id="f-activo" name="activo" type="checkbox" value="1" {% if v.activo %}checked{% endif %}>
+      <label for="f-activo">Activo (se revisa y aparece en el sitio)</label>
+    </div>
+  </div>
+  <div class="admin-actions">
+    <button type="submit" class="btn btn--primary">Guardar</button>
+    <a class="btn" href="/admin">Cancelar</a>
+  </div>
+</form>
+{% endblock %}

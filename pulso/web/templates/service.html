@@ -1,0 +1,192 @@
+{% extends "base.html" %}
+{% from "_state.html" import state_text %}
+{% from "_timeline.html" import timeline %}
+{% from "_mapa_cl.html" import mapa_cl %}
+{% block title %}¿Está caído {{ svc.name }}? Estado actual y reportes | isdown{% endblock %}
+{% block description %}¿{{ svc.name }} no funciona? Estado en tiempo real de {{ svc.name }} medido desde varias ubicaciones, reportes de usuarios, página oficial y posibles causas.{% endblock %}
+{% block og_title %}{{ svc.name }}: {{ LABELS[state] }}{% if st and state != 'desconocido' %} {{ st.since|hace }}{% endif %} | isdown{% endblock %}
+{% block og_image %}{{ PUBLIC_URL }}/og/{{ svc.slug }}.png?e={{ state }}{% if st %}&amp;t={{ st.since.timestamp()|int }}{% endif %}{% endblock %}
+{% block content %}
+<p class="crumb"><a href="/servicios">Todos los servicios</a></p>
+<p class="kicker kicker--{{ state }}"><span class="live-dot" aria-hidden="true"></span>En vivo · {{ hora }} · ¿Está caído {{ svc.name }}?</p>
+<h1 class="headline">{{ titular }}</h1>
+{% if st and st.reasons %}<p class="lead">{{ st.reasons|join(' ') }}</p>{% endif %}
+<div class="refresh">
+  <a href="" class="btn btn--quiet" data-actualizar>Actualizar</a>
+  <button type="button" class="btn btn--quiet" data-fijar="{{ svc.slug }}" data-nombre="{{ svc.name }}" aria-pressed="false" hidden>Fijar</button>
+  <button type="button" class="btn btn--quiet" data-compartir data-titulo="¿Está caído {{ svc.name }}?" hidden>Compartir</button>
+  <p class="meta">Sitio revisado: <a href="{{ svc.url }}" rel="nofollow noopener" target="_blank">{{ svc.url }}</a>{% if official_url(svc.statuspage) %}<br>Página de estado oficial: <a href="{{ official_url(svc.statuspage) }}" rel="nofollow noopener" target="_blank">{{ official_url(svc.statuspage) }}</a>{% endif %}</p>
+</div>
+
+<div class="answer">
+  <section class="answer__plate row-{{ state }}" data-slug="{{ svc.slug }}" aria-label="Estado actual">
+    <div>
+      {{ state_text(state) }}
+      {% if st %}<p class="since">desde {{ st.since|hace }}</p>{% endif %}
+    </div>
+    <dl class="plate-stats">
+      <div><dt>Disponibilidad 24 h</dt><dd>{% if uptime is not none %}{{ '%.2f'|format(uptime)|replace('.', ',') }} %{% else %}—{% endif %}</dd></div>
+      <div><dt>Respuesta</dt><dd>{% if latencia %}{{ latencia }} ms{% else %}—{% endif %}</dd></div>
+      <div><dt>Última revisión</dt><dd>{% if ultima %}{{ ultima|hace|replace('hace menos de 1 min', 'recién') }}{% else %}—{% endif %}</dd></div>
+    </dl>
+    <div class="plate-bar">
+      <div class="plate-bar__cells" role="img" aria-label="Disponibilidad de las últimas 24 horas, en bloques de 30 minutos">
+        {% for b in barra %}<span class="pb pb--{{ b.cls }}" title="{{ b.t|hora_cl }}"></span>{% endfor %}
+      </div>
+      <p class="axis"><span>hace 24 h</span><span>ahora</span></p>
+    </div>
+    {% if st and st.regions %}
+    <ul class="plate-regions">
+      {% for reg, info in st.regions.items() %}<li><span class="pr-dot pr-dot--{{ info.estado }}" aria-hidden="true"></span>{{ reg }}<span>{{ LABELS.get(info.estado, info.estado) }}{% if info.latencia_ms %} · {{ info.latencia_ms }} ms{% endif %}</span></li>{% endfor %}
+    </ul>
+    {% endif %}
+    {% if st %}<p class="since">Actualizado {{ st.updated_at|hace }}.</p>{% endif %}
+  </section>
+
+  <section class="answer__report" aria-labelledby="reportar">
+    <h2 id="reportar">¿Tienes problemas con {{ svc.name }}?</h2>
+    <p class="meta">Tu reporte es anónimo: no guardamos tu IP ni usamos cookies.</p>
+    <form id="report-form" data-slug="{{ svc.slug }}" class="choices">
+      {% for k, label in report_options.items() if k != 'otro' %}<button type="submit" name="tipo" value="{{ k }}" class="btn">{{ label }}</button>{% endfor %}
+      <button type="button" class="btn" data-mostrar-otro aria-expanded="false" aria-controls="otro-box">{{ report_options['otro'] }}</button>
+      <div class="otro" id="otro-box" hidden>
+        <label for="otro-texto">¿Qué te pasa? <span class="meta">(opcional, máx. 200 caracteres; no lo publicamos)</span></label>
+        <textarea id="otro-texto" name="texto" maxlength="200" rows="3" placeholder="Ejemplo: me cobra dos veces al pagar con tarjeta"></textarea>
+        <p class="meta">No escribas datos personales: los ocultamos igual (correos, teléfonos, RUT).</p>
+        <button type="submit" name="tipo" value="otro" class="btn btn--primary">Enviar reporte</button>
+      </div>
+      <input type="text" name="sitio_web" class="hp" tabindex="-1" autocomplete="off" aria-hidden="true">
+    </form>
+    <p id="report-msg" role="status"></p>
+  </section>
+</div>
+
+{% if ultimo %}
+<section class="panel" aria-labelledby="h-paso">
+  <h2 id="h-paso">{{ 'Lo que está pasando' if not ultimo.ended_at else 'Lo que pasó' }}</h2>
+  <p class="meta">{% if ultimo.ended_at %}Duró {{ ((ultimo.ended_at - ultimo.started_at).total_seconds() // 60)|int }} min, el {{ ultimo.started_at|hora_cl }}.{% else %}Empezó a las {{ ultimo.started_at|hora_cl }} (hora de Chile).{% endif %}</p>
+  {{ timeline(ultimo) }}
+</section>
+{% endif %}
+
+<section class="panel solo" aria-labelledby="h-solo" data-solo data-url="{{ svc.url }}" data-estado="{{ state }}" data-nombre="{{ svc.name }}" data-ubicaciones="{{ st.regions|length if st and st.regions else 0 }}" hidden>
+  <h2 id="h-solo">¿Es solo a mí?</h2>
+  <p class="meta">Probamos si {{ svc.name }} responde desde tu conexión y lo comparamos con nuestras mediciones. Tu navegador se conecta directo al sitio; el resultado no se nos envía.</p>
+  <button type="button" class="btn btn--primary" data-solo-probar>Probar desde mi conexión</button>
+  <p class="solo__resultado" role="status" data-solo-resultado></p>
+</section>
+
+<section class="panel" aria-labelledby="h-reportes">
+  <h2 id="h-reportes">Reportes en las últimas 24 horas</h2>
+  {% set maxr = (reports|max) or 1 %}
+  <svg class="chart chart--tall" viewBox="0 0 960 80" preserveAspectRatio="none" role="img" aria-label="Gráfico de reportes por cada 15 minutos en las últimas 24 horas">
+    {% for n in reports %}<rect x="{{ loop.index0 * 10 }}" y="{{ 80 - (n / maxr * 76) }}" width="8" height="{{ n / maxr * 76 }}" class="bar-rep"><title>{{ n }} reportes</title></rect>{% endfor %}
+  </svg>
+  <p class="axis"><span>hace 24 h</span><span>ahora</span></p>
+  {% if mapa.total %}
+  <h3 class="panel-sub">Dónde reportan en Chile (última hora)</h3>
+  {{ mapa_cl(mapa, "Reportes de " ~ svc.name ~ " por región de Chile") }}
+  {% endif %}
+  {% if places %}
+  <h3 class="panel-sub">Dónde reportan (última hora)</h3>
+  <div class="table-wrap">
+  <table>
+    <thead><tr><th scope="col">Lugar aproximado</th><th scope="col" class="num">Reportes</th><th scope="col" class="num">Del total</th></tr></thead>
+    <tbody>{% for p in places %}<tr><td>{{ p.lugar }}{% if p.pais %} <span class="meta">({{ COUNTRY.get(p.pais, p.pais) }})</span>{% endif %}</td><td class="num">{{ p.n }}</td><td class="num">{{ p.pct }} %</td></tr>{% endfor %}</tbody>
+  </table>
+  </div>
+  <p class="meta">Ubicación aproximada según la conexión, calculada al momento del reporte; no guardamos la IP.{% if geo_source == 'dbip' %} Geolocalización: <a href="https://db-ip.com" rel="noopener">IP Geolocation by DB-IP</a>.{% endif %}</p>
+  {% endif %}
+</section>
+
+<section class="panel" aria-labelledby="h-mediciones">
+  <h2 id="h-mediciones">Mediciones de isdown</h2>
+  {% if st and st.regions %}
+  <div class="table-wrap">
+  <table>
+    <thead><tr><th scope="col">Ubicación</th><th scope="col">Detalle</th><th scope="col" class="num">Respuesta</th><th scope="col" class="state">Estado</th></tr></thead>
+    <tbody>{% for reg, info in st.regions.items() %}
+      <tr><td><strong>{{ reg }}</strong></td><td>{{ info.detalle }}</td><td class="num">{% if info.latencia_ms %}{{ info.latencia_ms }} ms{% endif %}</td><td class="state">{{ state_text(info.estado) }}</td></tr>
+    {% endfor %}</tbody>
+  </table>
+  </div>
+  {% else %}<p class="meta">Aún no hay mediciones.</p>{% endif %}
+  <p class="meta">Cada ubicación abre <a href="{{ svc.url }}" rel="nofollow noopener" target="_blank">{{ svc.url }}</a> una vez por minuto.</p>
+</section>
+
+<section class="panel" aria-labelledby="h-24h">
+  <h2 id="h-24h">Últimas 24 horas</h2>
+  <div class="grid-2">
+    <div>
+      <h3>Disponibilidad{% if uptime is not none %}: <span class="uptime">{{ '%.2f'|format(uptime) }} %</span>{% endif %}</h3>
+      <svg class="chart" viewBox="0 0 864 40" preserveAspectRatio="none" role="img" aria-label="Gráfico de disponibilidad cada 5 minutos">
+        {% for a in avail %}<rect x="{{ loop.index0 * 3 }}" y="0" width="3" height="40" class="{% if a.fail is none %}av-none{% elif a.fail >= 0.5 %}av-bad{% elif a.fail > 0 %}av-warn{% else %}av-ok{% endif %}"><title>{{ a.t|fecha }}{% if a.fail is not none %}: {{ '%.0f'|format((1 - a.fail) * 100) }} %{% endif %}</title></rect>{% endfor %}
+      </svg>
+      <p class="axis"><span>hace 24 h</span><span>ahora</span></p>
+    </div>
+    {% if max_lat %}
+    <div>
+      <h3>Tiempo de respuesta (mediana)</h3>
+      <svg class="chart" viewBox="0 0 864 80" preserveAspectRatio="none" role="img" aria-label="Gráfico de tiempo de respuesta">
+        <polyline class="lat" fill="none" points="{% for a in avail %}{% if a.lat %}{{ loop.index0 * 3 }},{{ 78 - (a.lat / max_lat * 74) }} {% endif %}{% endfor %}"/>
+      </svg>
+      <p class="axis"><span>hace 24 h</span><span>máx. {{ max_lat|int }} ms</span><span>ahora</span></p>
+    </div>
+    {% endif %}
+  </div>
+</section>
+
+{% if official %}
+<section class="panel" aria-labelledby="h-oficial">
+  <h2 id="h-oficial">Página de estado oficial</h2>
+  <p><strong>{{ {'none': 'Sin problemas informados', 'minor': 'Problemas parciales', 'major': 'Falla mayor', 'critical': 'Falla crítica', 'maintenance': 'Mantenimiento'}.get(official.indicator, official.indicator) }}</strong></p>
+  {% if official.description %}<p>{{ official.description }}</p>{% endif %}
+  {% if official.incidents %}<ul>{% for i in official.incidents %}<li><a href="{{ i.url }}" rel="nofollow noopener" target="_blank">{{ i.titulo }}</a> <span class="meta">({{ i.estado }})</span></li>{% endfor %}</ul>{% endif %}
+  <p class="meta">Leída {{ official.fetched_at|hace }}{% if official_url(svc.statuspage) %} desde <a href="{{ official_url(svc.statuspage) }}" rel="nofollow noopener" target="_blank">{{ official_url(svc.statuspage) }}</a>{% endif %}.</p>
+</section>
+{% endif %}
+
+<section class="panel" aria-labelledby="h-deps">
+  <h2 id="h-deps">De qué depende {{ svc.name }}</h2>
+  {% if deps %}
+  <div class="table-wrap">
+  <table>
+    <thead><tr><th scope="col">Pieza</th><th scope="col">Proveedor</th><th scope="col">Detalle</th></tr></thead>
+    <tbody>{% for d in deps %}<tr><td>{{ {'dns': 'DNS', 'cdn': 'CDN / red de entrega', 'hosting': 'Alojamiento'}[d.kind] }}</td><td>{% if provider_slugs.get(d.provider_key) %}<a href="/s/{{ provider_slugs[d.provider_key] }}"><strong>{{ provider_name(d.provider_key) }}</strong></a>{% else %}<strong>{{ provider_name(d.provider_key) }}</strong>{% endif %}</td><td class="meta">{{ d.detail }}</td></tr>{% endfor %}</tbody>
+  </table>
+  </div>
+  <p class="meta">Si uno de estos proveedores falla, {{ svc.name }} puede fallar también.</p>
+  {% else %}<p class="meta">Aún no identificamos sus proveedores.</p>{% endif %}
+</section>
+
+{% if dependents %}
+{% set malos = dependents_bad %}{% set buenos = dependents_ok %}
+<section class="panel domino" aria-labelledby="h-dependen">
+  <h2 id="h-dependen">Efecto dominó: {{ dependents|length }} servicios dependen de {{ svc.name }}</h2>
+  <p class="meta">Si {{ svc.name }} falla, estos servicios pueden fallar también.{% if malos %} Ahora mismo {{ malos|length }} {{ 'tiene' if malos|length == 1 else 'tienen' }} problemas.{% endif %}</p>
+  <div class="domino__root row-{{ state }}"><strong>{{ svc.name }}</strong>{{ state_text(state) }}</div>
+  <div class="domino__tree">
+    {% if malos %}
+    <h3 class="domino__group">Con problemas ahora ({{ malos|length }})</h3>
+    <ul>{% for d, dst, kind in malos %}<li class="row-{{ dst.state }}" data-slug="{{ d.slug }}"><a href="/s/{{ d.slug }}">{{ d.name }}</a><span class="meta">{{ kind }}</span>{{ state_text(dst.state) }}</li>{% endfor %}</ul>
+    {% endif %}
+    <h3 class="domino__group">{{ 'Funcionan' if malos else 'Todos funcionan' }} ({{ buenos|length }})</h3>
+    <ul class="domino__ok">{% for d, dst, kind in buenos %}<li class="row-{{ dst.state if dst else 'desconocido' }}" data-slug="{{ d.slug }}"><a href="/s/{{ d.slug }}">{{ d.name }}</a><span class="meta">{{ kind }}</span>{{ state_text(dst.state if dst else 'desconocido') }}</li>{% endfor %}</ul>
+  </div>
+</section>
+{% endif %}
+
+<section class="panel" aria-labelledby="h-incidentes">
+  <h2 id="h-incidentes">Incidentes recientes</h2>
+  {% if incidents %}
+  <div class="table-wrap">
+  <table>
+    <thead><tr><th scope="col">Inicio</th><th scope="col">Peor estado</th><th scope="col">Duración</th><th scope="col">Posible causa</th></tr></thead>
+    <tbody>{% for i in incidents %}
+      <tr><td>{{ i.started_at|fecha }}</td><td>{{ LABELS[i.peak_state] }}</td><td>{% if i.ended_at %}{{ ((i.ended_at - i.started_at).total_seconds() // 60)|int }} min{% else %}<strong>en curso</strong>{% endif %}</td><td>{% if i.cause_provider %}{{ provider_name(i.cause_provider) }}{% endif %}</td></tr>
+    {% endfor %}</tbody>
+  </table>
+  </div>
+  {% else %}<p class="meta">Sin incidentes registrados.</p>{% endif %}
+</section>
+{% endblock %}

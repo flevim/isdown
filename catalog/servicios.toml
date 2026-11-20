@@ -1,0 +1,539 @@
+# Catálogo de servicios vigilados por Pulso.
+# Cada [[servicio]] se revisa desde todas las sondas. Campos:
+#   slug, nombre, categoria, pais ("CL", "AR", "MX", "PE", "CO", "BR", "global"), url
+#   proveedor = clave del proveedor (solo para servicios que SON proveedores de otros)
+#   estado_oficial = "statuspage:<url>" | "gcp" | "aws" | "azure"   (opcional)
+#   alias = nombres alternativos para la búsqueda
+# Las URL son páginas públicas de inicio: Pulso solo hace HEAD/GET livianos, 1 vez por minuto
+# por región, con un User-Agent identificado.
+
+# ----------------------------------------------------------------- proveedores de infraestructura
+[[servicio]]
+slug = "cloudflare"
+nombre = "Cloudflare"
+categoria = "Infraestructura"
+url = "https://www.cloudflare.com/"
+proveedor = "cloudflare"
+estado_oficial = "statuspage:https://www.cloudflarestatus.com"
+
+[[servicio]]
+slug = "aws"
+nombre = "Amazon Web Services (AWS)"
+categoria = "Infraestructura"
+url = "https://aws.amazon.com/"
+proveedor = "aws"
+estado_oficial = "aws"
+alias = ["amazon web services", "cloudfront", "s3"]
+
+[[servicio]]
+slug = "google-cloud"
+nombre = "Google Cloud"
+categoria = "Infraestructura"
+url = "https://cloud.google.com/"
+proveedor = "gcp"
+estado_oficial = "gcp"
+alias = ["gcp"]
+
+[[servicio]]
+slug = "azure"
+nombre = "Microsoft Azure"
+categoria = "Infraestructura"
+url = "https://azure.microsoft.com/"
+proveedor = "azure"
+estado_oficial = "azure"
+
+[[servicio]]
+slug = "akamai"
+nombre = "Akamai"
+categoria = "Infraestructura"
+url = "https://www.akamai.com/"
+proveedor = "akamai"
+
+[[servicio]]
+slug = "fastly"
+nombre = "Fastly"
+categoria = "Infraestructura"
+url = "https://www.fastly.com/"
+proveedor = "fastly"
+
+[[servicio]]
+slug = "digitalocean"
+nombre = "DigitalOcean"
+categoria = "Infraestructura"
+url = "https://www.digitalocean.com/"
+proveedor = "digitalocean"
+estado_oficial = "statuspage:https://status.digitalocean.com"
+
+[[servicio]]
+slug = "linode"
+nombre = "Linode (Akamai Cloud)"
+categoria = "Infraestructura"
+url = "https://www.linode.com/"
+proveedor = "linode"
+estado_oficial = "statuspage:https://status.linode.com"
+
+[[servicio]]
+slug = "vercel"
+nombre = "Vercel"
+categoria = "Infraestructura"
+url = "https://vercel.com/"
+proveedor = "vercel"
+estado_oficial = "statuspage:https://www.vercel-status.com"
+
+[[servicio]]
+slug = "netlify"
+nombre = "Netlify"
+categoria = "Infraestructura"
+url = "https://www.netlify.com/"
+proveedor = "netlify"
+estado_oficial = "statuspage:https://www.netlifystatus.com"
+
+[[servicio]]
+slug = "github"
+nombre = "GitHub"
+categoria = "Infraestructura"
+url = "https://github.com/"
+proveedor = "github"
+estado_oficial = "statuspage:https://www.githubstatus.com"
+
+[[servicio]]
+slug = "twilio"
+nombre = "Twilio"
+categoria = "Infraestructura"
+url = "https://www.twilio.com/"
+proveedor = "twilio"
+estado_oficial = "statuspage:https://status.twilio.com"
+
+[[servicio]]
+slug = "npm"
+nombre = "npm"
+categoria = "Infraestructura"
+url = "https://www.npmjs.com/"
+estado_oficial = "statuspage:https://status.npmjs.org"
+
+# ----------------------------------------------------------------- apps y servicios globales
+[[servicio]]
+slug = "whatsapp"
+nombre = "WhatsApp"
+categoria = "Mensajería y redes"
+url = "https://web.whatsapp.com/"
+proveedor = "meta"
+
+[[servicio]]
+slug = "instagram"
+nombre = "Instagram"
+categoria = "Mensajería y redes"
+url = "https://www.instagram.com/"
+
+[[servicio]]
+slug = "facebook"
+nombre = "Facebook"
+categoria = "Mensajería y redes"
+url = "https://www.facebook.com/"
+
+[[servicio]]
+slug = "x"
+nombre = "X (Twitter)"
+categoria = "Mensajería y redes"
+url = "https://x.com/"
+alias = ["twitter"]
+
+[[servicio]]
+slug = "tiktok"
+nombre = "TikTok"
+categoria = "Mensajería y redes"
+url = "https://www.tiktok.com/"
+
+[[servicio]]
+slug = "discord"
+nombre = "Discord"
+categoria = "Mensajería y redes"
+url = "https://discord.com/"
+estado_oficial = "statuspage:https://discordstatus.com"
+
+[[servicio]]
+slug = "reddit"
+nombre = "Reddit"
+categoria = "Mensajería y redes"
+url = "https://www.reddit.com/"
+estado_oficial = "statuspage:https://www.redditstatus.com"
+
+[[servicio]]
+slug = "google"
+nombre = "Google Búsqueda"
+categoria = "Correo y trabajo"
+url = "https://www.google.com/"
+proveedor = "google"
+
+[[servicio]]
+slug = "gmail"
+nombre = "Gmail"
+categoria = "Correo y trabajo"
+url = "https://mail.google.com/"
+
+[[servicio]]
+slug = "outlook"
+nombre = "Outlook / Hotmail"
+categoria = "Correo y trabajo"
+url = "https://outlook.live.com/"
+alias = ["hotmail"]
+
+[[servicio]]
+slug = "microsoft-teams"
+nombre = "Microsoft Teams"
+categoria = "Correo y trabajo"
+url = "https://teams.microsoft.com/"
+
+[[servicio]]
+slug = "zoom"
+nombre = "Zoom"
+categoria = "Correo y trabajo"
+url = "https://zoom.us/"
+estado_oficial = "statuspage:https://status.zoom.us"
+
+[[servicio]]
+slug = "dropbox"
+nombre = "Dropbox"
+categoria = "Correo y trabajo"
+url = "https://www.dropbox.com/"
+estado_oficial = "statuspage:https://status.dropbox.com"
+
+[[servicio]]
+slug = "chatgpt"
+nombre = "ChatGPT"
+categoria = "Inteligencia artificial"
+url = "https://chatgpt.com/"
+estado_oficial = "statuspage:https://status.openai.com"
+alias = ["openai"]
+
+[[servicio]]
+slug = "claude"
+nombre = "Claude"
+categoria = "Inteligencia artificial"
+url = "https://claude.ai/"
+estado_oficial = "statuspage:https://status.claude.com"
+alias = ["anthropic"]
+
+[[servicio]]
+slug = "gemini"
+nombre = "Gemini"
+categoria = "Inteligencia artificial"
+url = "https://gemini.google.com/"
+
+[[servicio]]
+slug = "youtube"
+nombre = "YouTube"
+categoria = "Entretenimiento"
+url = "https://www.youtube.com/"
+
+[[servicio]]
+slug = "netflix"
+nombre = "Netflix"
+categoria = "Entretenimiento"
+url = "https://www.netflix.com/"
+
+[[servicio]]
+slug = "spotify"
+nombre = "Spotify"
+categoria = "Entretenimiento"
+url = "https://open.spotify.com/"
+
+[[servicio]]
+slug = "steam"
+nombre = "Steam"
+categoria = "Entretenimiento"
+url = "https://store.steampowered.com/"
+
+[[servicio]]
+slug = "playstation"
+nombre = "PlayStation Network"
+categoria = "Entretenimiento"
+url = "https://www.playstation.com/"
+
+[[servicio]]
+slug = "amazon"
+nombre = "Amazon"
+categoria = "Compras"
+url = "https://www.amazon.com/"
+
+[[servicio]]
+slug = "paypal"
+nombre = "PayPal"
+categoria = "Pagos"
+url = "https://www.paypal.com/"
+
+[[servicio]]
+slug = "icloud"
+nombre = "iCloud"
+categoria = "Correo y trabajo"
+url = "https://www.icloud.com/"
+
+# ----------------------------------------------------------------- Chile
+[[servicio]]
+slug = "bancoestado"
+nombre = "BancoEstado"
+categoria = "Bancos"
+pais = "CL"
+url = "https://www.bancoestado.cl/"
+alias = ["cuenta rut"]
+
+[[servicio]]
+slug = "banco-de-chile"
+nombre = "Banco de Chile"
+categoria = "Bancos"
+pais = "CL"
+url = "https://portales.bancochile.cl/"
+
+[[servicio]]
+slug = "santander-chile"
+nombre = "Santander Chile"
+categoria = "Bancos"
+pais = "CL"
+url = "https://banco.santander.cl/"
+
+[[servicio]]
+slug = "bci"
+nombre = "BCI"
+categoria = "Bancos"
+pais = "CL"
+url = "https://www.bci.cl/"
+alias = ["mach"]
+
+[[servicio]]
+slug = "itau-chile"
+nombre = "Itaú Chile"
+categoria = "Bancos"
+pais = "CL"
+url = "https://www.itau.cl/"
+
+[[servicio]]
+slug = "scotiabank-chile"
+nombre = "Scotiabank Chile"
+categoria = "Bancos"
+pais = "CL"
+url = "https://www.scotiabankchile.cl/"
+
+[[servicio]]
+slug = "banco-falabella"
+nombre = "Banco Falabella"
+categoria = "Bancos"
+pais = "CL"
+url = "https://www.bancofalabella.cl/"
+
+[[servicio]]
+slug = "transbank"
+nombre = "Transbank / Webpay"
+categoria = "Pagos"
+pais = "CL"
+url = "https://www.transbank.cl/"
+alias = ["webpay", "redcompra"]
+
+[[servicio]]
+slug = "mercado-pago"
+nombre = "Mercado Pago"
+categoria = "Pagos"
+pais = "CL"
+url = "https://www.mercadopago.cl/"
+estado_oficial = "statuspage:https://status.mercadopago.com"
+
+[[servicio]]
+slug = "sii"
+nombre = "SII (Servicio de Impuestos Internos)"
+categoria = "Gobierno"
+pais = "CL"
+url = "https://www.sii.cl/"
+
+[[servicio]]
+slug = "claveunica"
+nombre = "ClaveÚnica"
+categoria = "Gobierno"
+pais = "CL"
+url = "https://claveunica.gob.cl/"
+
+[[servicio]]
+slug = "chileatiende"
+nombre = "ChileAtiende"
+categoria = "Gobierno"
+pais = "CL"
+url = "https://www.chileatiende.gob.cl/"
+
+[[servicio]]
+slug = "registro-civil"
+nombre = "Registro Civil"
+categoria = "Gobierno"
+pais = "CL"
+url = "https://www.registrocivil.cl/"
+
+[[servicio]]
+slug = "fonasa"
+nombre = "Fonasa"
+categoria = "Gobierno"
+pais = "CL"
+url = "https://www.fonasa.cl/"
+
+[[servicio]]
+slug = "entel"
+nombre = "Entel"
+categoria = "Telecomunicaciones"
+pais = "CL"
+url = "https://www.entel.cl/"
+asn = [27651]
+
+[[servicio]]
+slug = "movistar-chile"
+nombre = "Movistar Chile"
+categoria = "Telecomunicaciones"
+pais = "CL"
+url = "https://ww2.movistar.cl/"
+asn = [7418]
+
+[[servicio]]
+slug = "wom"
+nombre = "WOM"
+categoria = "Telecomunicaciones"
+pais = "CL"
+url = "https://www.wom.cl/"
+
+[[servicio]]
+slug = "claro-chile"
+nombre = "Claro Chile"
+categoria = "Telecomunicaciones"
+pais = "CL"
+url = "https://www.clarochile.cl/"
+asn = [27995]
+
+[[servicio]]
+slug = "vtr"
+nombre = "VTR"
+categoria = "Telecomunicaciones"
+pais = "CL"
+url = "https://vtr.com/"
+asn = [22047]
+
+[[servicio]]
+slug = "falabella"
+nombre = "Falabella"
+categoria = "Compras"
+pais = "CL"
+url = "https://www.falabella.com/falabella-cl"
+
+[[servicio]]
+slug = "mercado-libre-chile"
+nombre = "Mercado Libre Chile"
+categoria = "Compras"
+pais = "CL"
+url = "https://www.mercadolibre.cl/"
+
+[[servicio]]
+slug = "ripley"
+nombre = "Ripley"
+categoria = "Compras"
+pais = "CL"
+url = "https://simple.ripley.cl/"
+
+[[servicio]]
+slug = "lider"
+nombre = "Líder"
+categoria = "Compras"
+pais = "CL"
+url = "https://www.lider.cl/"
+
+[[servicio]]
+slug = "pedidosya"
+nombre = "PedidosYa"
+categoria = "Compras"
+pais = "CL"
+url = "https://www.pedidosya.cl/"
+
+[[servicio]]
+slug = "latam"
+nombre = "LATAM Airlines"
+categoria = "Transporte"
+pais = "CL"
+url = "https://www.latamairlines.com/"
+
+[[servicio]]
+slug = "metro-santiago"
+nombre = "Metro de Santiago"
+categoria = "Transporte"
+pais = "CL"
+url = "https://www.metro.cl/"
+
+# ----------------------------------------------------------------- Resto de LatAm
+[[servicio]]
+slug = "mercado-libre-argentina"
+nombre = "Mercado Libre Argentina"
+categoria = "Compras"
+pais = "AR"
+url = "https://www.mercadolibre.com.ar/"
+
+[[servicio]]
+slug = "banco-nacion"
+nombre = "Banco Nación"
+categoria = "Bancos"
+pais = "AR"
+url = "https://www.bna.com.ar/"
+
+[[servicio]]
+slug = "arca"
+nombre = "ARCA (ex AFIP)"
+categoria = "Gobierno"
+pais = "AR"
+url = "https://www.afip.gob.ar/"
+alias = ["afip"]
+
+[[servicio]]
+slug = "mercado-libre-mexico"
+nombre = "Mercado Libre México"
+categoria = "Compras"
+pais = "MX"
+url = "https://www.mercadolibre.com.mx/"
+
+[[servicio]]
+slug = "bbva-mexico"
+nombre = "BBVA México"
+categoria = "Bancos"
+pais = "MX"
+url = "https://www.bbva.mx/"
+
+[[servicio]]
+slug = "sat"
+nombre = "SAT"
+categoria = "Gobierno"
+pais = "MX"
+url = "https://www.sat.gob.mx/"
+
+[[servicio]]
+slug = "bcp"
+nombre = "BCP"
+categoria = "Bancos"
+pais = "PE"
+url = "https://www.viabcp.com/"
+
+[[servicio]]
+slug = "bancolombia"
+nombre = "Bancolombia"
+categoria = "Bancos"
+pais = "CO"
+url = "https://www.bancolombia.com/"
+
+[[servicio]]
+slug = "nequi"
+nombre = "Nequi"
+categoria = "Pagos"
+pais = "CO"
+url = "https://www.nequi.com.co/"
+
+[[servicio]]
+slug = "nubank"
+nombre = "Nubank"
+categoria = "Bancos"
+pais = "BR"
+url = "https://nubank.com.br/"
+
+[[servicio]]
+slug = "gov-br"
+nombre = "gov.br"
+categoria = "Gobierno"
+pais = "BR"
+url = "https://www.gov.br/"

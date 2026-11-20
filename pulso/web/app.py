@@ -1,0 +1,597 @@
+"""Sitio público y API de Pulso (FastAPI + plantillas HTML renderizadas en el servidor, para que
+los buscadores indexen "¿está caído X?").
+
+    uvicorn pulso.web.app:app --port 8090
+"""
+from __future__ import annotations
+
+import hashlib
+import hmac
+from collections import defaultdict
+from contextlib import asynccontextmanager
+from datetime import datetime, timedelta
+from pathlib import Path
+from zoneinfo import ZoneInfo
+from urllib.parse import urlencode, urlsplit
+
+from fastapi import Depends, FastAPI, Header, HTTPException, Request
+from fastapi.responses import HTMLResponse, JSONResponse, PlainTextResponse, RedirectResponse, Response
+from fastapi.staticfiles import StaticFiles
+from fastapi.templating import Jinja2Templates
+from pydantic import BaseModel, Field
+from sqlalchemy import func, select
+from sqlalchemy.exc import IntegrityError
+from sqlalchemy.orm import Session
+
+from .. import alerta, catalog, geo, salud
+from ..config import get_settings
+from ..db import aware, create_all, get_db, session_scope, utcnow
+from .. import buscar, regiones_cl, reportes
+from ..models import Aggregate5m, Check, Dependency, ExternalSignal, Incident, OfficialStatus, Region, Report, Service, ServiceState
+from ..sources.deps import PROVIDER_ALIASES, provider_name
+from ..status import LABELS, RANK
+
+HERE = Path(__file__).parent
+CHECK_KINDS = {"ok", "bloqueado", "http_4xx", "http_5xx", "dns", "timeout", "conexion", "tls", "otro"}
+COUNTRY = {"CL": "Chile", "AR": "Argentina", "MX": "México", "PE": "Perú", "CO": "Colombia", "BR": "Brasil",
+           "global": "Global"}
+
+
+@asynccontextmanager
+async def lifespan(_app: FastAPI):
+    create_all()
+    try:
+        with session_scope() as s:
+            catalog.sync(s, get_settings().catalog_path)
+    except IntegrityError:  # el programador lo cargó al mismo tiempo: no es un problema
+        pass
+    yield
+
+
+app = FastAPI(title="isdown", docs_url="/api/docs", redoc_url=None, openapi_url="/api/openapi.json", lifespan=lifespan)
+app.mount("/static", StaticFiles(directory=HERE / "static"), name="static")
+from .admin import router as admin_router  # noqa: E402
+
+app.include_router(admin_router)
+templates = Jinja2Templates(directory=HERE / "templates")
+OFFICIAL_PAGES = {"gcp": "https://status.cloud.google.com", "aws": "https://health.aws.amazon.com/health/status",
+                  "azure": "https://azure.status.microsoft/es-es/status"}
+
+
+def official_url(spec: str | None) -> str | None:
+    """Dirección pública de la página de estado oficial que leemos (para mostrar la fuente)."""
+    if not spec:
+        return None
+    if spec.startswith("statuspage:"):
+        return spec.split(":", 1)[1]
+    return OFFICIAL_PAGES.get(spec)
+
+
+templates.env.globals.update(LABELS=LABELS, COUNTRY=COUNTRY, provider_name=provider_name,
+                             alerta_global=alerta.actual, estado_datos=salud.actual, official_url=official_url,
+                             PUBLIC_URL=get_settings().public_url.rstrip("/"))
+
+
+def _fmt(dt: datetime | None) -> str:
+    if not dt:
+        return "—"
+    return aware(dt).strftime("%d-%m-%Y %H:%M UTC")
+
+
+def _ago(dt: datetime | None) -> str:
+    if not dt:
+        return ""
+    m = int((utcnow() - aware(dt)).total_seconds() // 60)
+    if m < 1:
+        return "hace menos de 1 min"
+    if m < 60:
+        return f"hace {m} min"
+    h = m // 60
+    return f"hace {h} h" if h < 48 else f"hace {h // 24} días"
+
+
+CHILE = ZoneInfo("America/Santiago")
+
+
+def _hora_cl(value) -> str:
+    """Hora de Chile; con la fecha si no es de hoy. Acepta datetime o texto ISO (línea de tiempo)."""
+    if not value:
+        return ""
+    dt = datetime.fromisoformat(value) if isinstance(value, str) else value
+    local = aware(dt).astimezone(CHILE)
+    hoy = utcnow().astimezone(CHILE).date()
+    return local.strftime("%H:%M") if local.date() == hoy else local.strftime("%d-%m %H:%M")
+
+
+def _lista(nombres: list[str], maximo: int = 3) -> str:
+    """«A», «A y B», «A, B y C», «A, B, C y 2 más»."""
+    if len(nombres) > maximo:
+        return ", ".join(nombres[:maximo]) + f" y {len(nombres) - maximo} más"
+    return nombres[0] if len(nombres) == 1 else ", ".join(nombres[:-1]) + " y " + nombres[-1]
+
+
+def titular_servicio(nombre: str, state: str, since) -> str:
+    desde = f" desde {_ago(since)}" if since else ""
+    return {"operativo": f"{nombre} funciona con normalidad",
+            "degradado": f"{nombre} está más lento de lo normal",
+            "problemas": f"{nombre} tiene problemas{desde}",
+            "caido": f"{nombre} está caído{desde}",
+            "mantenimiento": f"{nombre} está en mantenimiento",
+            }.get(state, f"Aún no tenemos datos de {nombre}")
+
+
+def titular_portada(fallando: list[dict], counts: dict, total: int) -> tuple[str, str]:
+    """La respuesta en una frase, como un titular, y una bajada con el detalle."""
+    caidos = [f for f in fallando if f["st"].state == "caido"]
+    problemas = [f for f in fallando if f["st"].state == "problemas"]
+    grupo, verbo1, verboN = (caidos, "está caído", "están caídos") if caidos else (problemas, "tiene problemas", "tienen problemas")
+    if not grupo:
+        return "Todo funciona con normalidad", (f"Revisamos {total} servicios cada minuto y ninguno tiene problemas "
+                                                "importantes en este momento.")
+    nombres = [f["svc"].name for f in grupo]
+    primero = grupo[0]
+    if len(grupo) == 1:
+        titular = f"{nombres[0]} {verbo1} desde {_ago(primero['st'].since)}"
+    elif len(grupo) <= 3:
+        titular = f"{_lista(nombres)} {verboN}"
+    else:
+        titular = f"{len(grupo)} servicios {verboN}: {_lista(nombres)}"
+    partes = []
+    if primero["reportes"]:
+        partes.append(f"{primero['reportes']} persona{'s' if primero['reportes'] != 1 else ''} reportaron problemas "
+                      f"con {primero['svc'].name} en la última hora" + (f"; la mayoría dice «{primero['mayoria']}»"
+                                                                         if primero["mayoria"] else "") + ".")
+    if primero["st"].cause_provider:
+        partes.append(f"Posible causa: {provider_name(primero['st'].cause_provider)}.")
+    otros = [f["svc"].name for f in problemas] if caidos else []
+    if otros:
+        partes.append(f"Además, {_lista(otros)} {'tiene' if len(otros) == 1 else 'tienen'} problemas.")
+    resto = counts.get("operativo", 0)
+    partes.append(f"{resto} de los {total} servicios funcionan con normalidad.")
+    return titular, " ".join(partes)
+
+
+def _slug_id(text: str) -> str:
+    return "cat-" + "-".join(buscar.normalizar(text).split())
+
+
+templates.env.filters.update(fecha=_fmt, hace=_ago, slug_id=_slug_id, hora_cl=_hora_cl)
+
+
+CSP = ("default-src 'self'; img-src 'self' data:; style-src 'self'; script-src 'self'; connect-src 'self'; "
+       "frame-ancestors 'none'; base-uri 'self'")
+
+
+@app.middleware("http")
+async def headers(request: Request, call_next):
+    resp = await call_next(request)
+    resp.headers.setdefault("X-Content-Type-Options", "nosniff")
+    resp.headers.setdefault("Referrer-Policy", "strict-origin-when-cross-origin")
+    resp.headers.setdefault("X-Frame-Options", "DENY")
+    resp.headers.setdefault("Content-Security-Policy", CSP)
+    if request.url.path.startswith("/api/") and "cache-control" not in resp.headers:
+        resp.headers["Cache-Control"] = "public, max-age=30"
+    return resp
+
+
+# ------------------------------------------------------------------ utilidades de consulta
+def _all_services(s: Session) -> list[tuple[Service, ServiceState | None]]:
+    rows = s.execute(select(Service, ServiceState).outerjoin(ServiceState, ServiceState.service_id == Service.id)
+                     .where(Service.active.is_(True)).order_by(Service.name)).all()
+    return [(a, b) for a, b in rows]
+
+
+def _state(st: ServiceState | None) -> str:
+    return st.state if st else "desconocido"
+
+
+def _service_or_404(s: Session, slug: str) -> Service:
+    svc = s.scalar(select(Service).where(Service.slug == slug, Service.active.is_(True)))
+    if svc is None:
+        raise HTTPException(404, "Servicio no encontrado")
+    return svc
+
+
+def _availability(s: Session, sid: int, now: datetime) -> list[dict]:
+    """288 bloques de 5 min (24 h), combinando todas las regiones."""
+    start = now.replace(minute=now.minute - now.minute % 5, second=0, microsecond=0) - timedelta(hours=24)
+    agg: dict[datetime, list] = defaultdict(lambda: [0, 0, []])
+    for a in s.scalars(select(Aggregate5m).where(Aggregate5m.service_id == sid, Aggregate5m.bucket >= start)):
+        x = agg[aware(a.bucket)]
+        x[0] += a.checks
+        x[1] += a.fails
+        if a.latency_ms is not None:
+            x[2].append(a.latency_ms)
+    out = []
+    for i in range(288):
+        b = start + timedelta(minutes=5 * i)
+        n, f, lats = agg.get(b, [0, 0, []])
+        out.append({"t": b, "n": n, "fail": (f / n) if n else None, "lat": sorted(lats)[len(lats) // 2] if lats else None})
+    return out
+
+
+def _reports_series(s: Session, sid: int, now: datetime) -> list[int]:
+    """Reportes por bloque de 15 min en las últimas 24 h (96 bloques)."""
+    start = now - timedelta(hours=24)
+    counts = [0] * 96
+    for (ts,) in s.execute(select(Report.ts).where(Report.service_id == sid, Report.ts >= start)):
+        i = int((aware(ts) - start).total_seconds() // 900)
+        if 0 <= i < 96:
+            counts[i] += 1
+    return counts
+
+
+def _report_places(s: Session, sid: int, now: datetime) -> list[dict]:
+    """Dónde reportan en la última hora: lugares con su cantidad, de mayor a menor."""
+    rows = s.execute(select(Report.country, Report.region, Report.city, func.count())
+                     .where(Report.service_id == sid, Report.ts >= now - timedelta(hours=1))
+                     .group_by(Report.country, Report.region, Report.city)).all()
+    total = sum(n for *_, n in rows)
+    out = [{"lugar": geo.Place(c, r, ci).label or "Ubicación desconocida", "pais": c, "n": n,
+            "pct": round(100 * n / total) if total else 0} for c, r, ci, n in rows]
+    return sorted(out, key=lambda x: -x["n"])[:8]
+
+
+def _mapa_chile(s: Session, now: datetime, sid: int | None = None) -> dict:
+    """Reportes de la última hora desde Chile, por región (para el mapa esquemático)."""
+    q = select(Report.region, func.count()).where(Report.country == "CL", Report.ts >= now - timedelta(hours=1))
+    if sid is not None:
+        q = q.where(Report.service_id == sid)
+    return regiones_cl.mapa(dict(s.execute(q.group_by(Report.region)).all()))
+
+
+def _dependents(s: Session, provider_key: str) -> list[tuple[Service, ServiceState | None, str]]:
+    keys = {provider_key, *PROVIDER_ALIASES.get(provider_key, [])}
+    rows = s.execute(select(Service, ServiceState, Dependency.kind)
+                     .join(Dependency, Dependency.service_id == Service.id)
+                     .outerjoin(ServiceState, ServiceState.service_id == Service.id)
+                     .where(Dependency.provider_key.in_(keys), Service.active.is_(True),
+                            Service.provider_key.is_distinct_from(provider_key))).all()
+    seen: dict[int, tuple] = {}
+    for svc, st, kind in rows:
+        if svc.id in seen:
+            seen[svc.id] = (svc, st, seen[svc.id][2] + ", " + kind)
+        else:
+            seen[svc.id] = (svc, st, kind)
+    return sorted(seen.values(), key=lambda x: (-RANK.get(_state(x[1]), -1), x[0].name))
+
+
+# ------------------------------------------------------------------ páginas públicas
+def _regions_alive(db: Session) -> list[Region]:
+    return [r for r in db.scalars(select(Region)) if r.last_seen_at and
+            utcnow() - aware(r.last_seen_at) < timedelta(minutes=get_settings().region_alive_minutes)]
+
+
+FALLANDO = ("caido", "problemas")  # «Lento» va aparte, en una línea: no tapa lo que de verdad falla
+
+
+@app.get("/", response_class=HTMLResponse)
+def inicio(request: Request, q: str = "", pais: str = "", db: Session = Depends(get_db)):
+    """Portada «Ahora»: qué está fallando, los más reportados y tus servicios fijados."""
+    if q or pais:  # enlaces antiguos de búsqueda: la lista completa vive en /servicios
+        return RedirectResponse("/servicios?" + urlencode({k: v for k, v in (("q", q), ("pais", pais)) if v}),
+                                status_code=307)
+    now = utcnow()
+    rows = _all_services(db)
+    counts = defaultdict(int)
+    for _, st in rows:
+        counts[_state(st)] += 1
+    hour = now - timedelta(hours=1)
+    rep_counts = dict(db.execute(select(Report.service_id, func.count()).where(Report.ts >= hour)
+                                 .group_by(Report.service_id)).all())
+    kinds: dict[int, list] = defaultdict(list)
+    for sid, kind, n in db.execute(select(Report.service_id, Report.kind, func.count()).where(Report.ts >= hour)
+                                   .group_by(Report.service_id, Report.kind)):
+        kinds[sid].append((n, kind))
+    fallando = []
+    for svc, st in rows:
+        if _state(st) not in FALLANDO:
+            continue
+        n = rep_counts.get(svc.id, 0)
+        top = max(kinds.get(svc.id, []), default=None)
+        mayoria = reportes.etiqueta(top[1]) if top and n >= 3 and top[0] / n >= 0.4 else None
+        deps = _dependents(db, svc.provider_key) if svc.is_provider and svc.provider_key else []
+        fallando.append({"svc": svc, "st": st, "reportes": n, "mayoria": mayoria, "dependen": len(deps),
+                         "dependen_mal": sum(1 for d in deps if _state(d[1]) in FALLANDO)})
+    fallando.sort(key=lambda f: (-RANK[_state(f["st"])], -f["reportes"], f["svc"].name))
+    groups: dict[str, list] = defaultdict(list)
+    for r in rows:
+        groups[r[0].category].append(r)
+    order = catalog.CATEGORIES
+    cats = sorted(groups.items(), key=lambda kv: order.index(kv[0]) if kv[0] in order else 99)
+    lentos = sorted((svc for svc, st in rows if _state(st) == "degradado"), key=lambda x: x.name)
+    by_id = {svc.id: (svc, st) for svc, st in rows}
+    top_reportados = [(by_id[sid][0], by_id[sid][1], n) for sid, n in
+                      sorted(rep_counts.items(), key=lambda kv: -kv[1]) if sid in by_id][:5]
+    titular, bajada = titular_portada(fallando, counts, len(rows))
+    return templates.TemplateResponse(request, "index.html", {
+        "titular": titular, "bajada": bajada, "hora": utcnow().astimezone(CHILE).strftime("%H:%M"),
+        "fallando": fallando[:8], "mas_fallando": max(0, len(fallando) - 8), "counts": counts, "lentos": lentos, "cats": cats,
+        "top_reportados": top_reportados, "mapa": _mapa_chile(db, now), "regions": _regions_alive(db), "total": len(rows)})
+
+
+@app.get("/servicios", response_class=HTMLResponse)
+def servicios(request: Request, q: str = "", pais: str = "", db: Session = Depends(get_db)):
+    rows = _all_services(db)
+    if pais:
+        rows = [r for r in rows if r[0].country in (pais, "global")]
+    aproximado = False
+    if q:
+        by_id = {r[0].id: r for r in rows}
+        hits = buscar.buscar(q.strip()[:60], [r[0] for r in rows])
+        aproximado = bool(hits) and hits[0][0] < buscar.EXACTO
+        rows = [by_id[s.id] for _, s in hits]
+    groups: dict[str, list] = defaultdict(list)
+    for r in rows:
+        groups[r[0].category].append(r)
+    order = catalog.CATEGORIES
+    cats = sorted(groups.items(), key=lambda kv: order.index(kv[0]) if kv[0] in order else 99)
+    incidents = db.scalars(select(Incident).where(Incident.ended_at.is_(None)).order_by(Incident.started_at.desc())).all()
+    return templates.TemplateResponse(request, "servicios.html", {
+        "cats": cats, "incidents": incidents, "q": q, "pais": pais, "aproximado": aproximado,
+        "regions": _regions_alive(db), "total": len(rows)})
+
+
+@app.get("/api/buscar")
+def api_buscar(q: str = "", db: Session = Depends(get_db)):
+    """Sugerencias mientras se escribe: hasta 8 servicios, tolerando errores de tipeo."""
+    q = q.strip()[:60]
+    if len(buscar.normalizar(q).replace(" ", "")) < 2:
+        return {"resultados": []}
+    rows = _all_services(db)
+    states = {svc.id: _state(st) for svc, st in rows}
+    hits = buscar.buscar(q, [r[0] for r in rows], limite=8)
+    return {"resultados": [{"slug": s.slug, "nombre": s.name, "categoria": s.category,
+                            "pais": COUNTRY.get(s.country, s.country), "estado": states[s.id],
+                            "aproximado": p < buscar.EXACTO} for p, s in hits]}
+
+
+@app.get("/s/{slug}", response_class=HTMLResponse)
+def servicio(request: Request, slug: str, db: Session = Depends(get_db)):
+    svc = _service_or_404(db, slug)
+    now = utcnow()
+    st = db.get(ServiceState, svc.id)
+    deps = db.scalars(select(Dependency).where(Dependency.service_id == svc.id).order_by(Dependency.kind)).all()
+    official = db.get(OfficialStatus, svc.id)
+    incidents = db.scalars(select(Incident).where(Incident.service_id == svc.id)
+                           .order_by(Incident.started_at.desc()).limit(10)).all()
+    avail = _availability(db, svc.id, now)
+    # Barra compacta para la caja de estado: 48 bloques de 30 min (6 bloques de 5 min cada uno).
+    barra = []
+    for i in range(0, 288, 6):
+        grupo = [a["fail"] for a in avail[i:i + 6] if a["fail"] is not None]
+        f = max(grupo) if grupo else None
+        barra.append({"t": avail[i]["t"], "cls": "none" if f is None else "bad" if f >= 0.5 else "warn" if f > 0 else "ok"})
+    lats = sorted(r["latencia_ms"] for r in (st.regions or {}).values() if st and r.get("latencia_ms")) if st else []
+    latencia = lats[len(lats) // 2] if lats else None
+    ultima = db.scalar(select(func.max(Check.ts)).where(Check.service_id == svc.id))
+    measured = [a for a in avail if a["fail"] is not None]
+    uptime = (1 - sum(a["fail"] for a in measured) / len(measured)) * 100 if measured else None
+    dependents = _dependents(db, svc.provider_key) if svc.provider_key else []
+    dependents_bad = [d for d in dependents if _state(d[1]) in ("caido", "problemas", "degradado")]
+    dependents_ok = [d for d in dependents if d not in dependents_bad]
+    keys = {d.provider_key for d in deps if d.provider_key}
+    provider_slugs = dict(db.execute(select(Service.provider_key, Service.slug).where(
+        Service.provider_key.in_(keys), Service.is_provider.is_(True), Service.active.is_(True))).all()) if keys else {}
+    resp = templates.TemplateResponse(request, "service.html", {
+        "titular": titular_servicio(svc.name, _state(st), st.since if st else None),
+        "hora": now.astimezone(CHILE).strftime("%H:%M"),
+        "barra": barra, "latencia": latencia, "ultima": ultima,
+        "svc": svc, "report_options": reportes.etiquetas(svc.slug, svc.category), "mapa": _mapa_chile(db, now, svc.id),
+        "ultimo": incidents[0] if incidents and (not incidents[0].ended_at or
+                                                 now - aware(incidents[0].ended_at) < timedelta(hours=48)) else None, "provider_slugs": provider_slugs, "st": st, "state": _state(st), "deps": deps, "official": official, "incidents": incidents,
+        "avail": avail, "uptime": uptime, "reports": _reports_series(db, svc.id, now), "dependents": dependents, "dependents_bad": dependents_bad, "dependents_ok": dependents_ok,
+        "places": _report_places(db, svc.id, now), "geo_source": get_settings().geo_source,
+        "max_lat": max((a["lat"] for a in avail if a["lat"]), default=0)})
+    # «¿Es solo a mí?» necesita que el navegador pueda conectarse al sitio del servicio.
+    resp.headers["Content-Security-Policy"] = CSP.replace("connect-src 'self'", "connect-src 'self' https:")
+    return resp
+
+
+@app.get("/og/{slug}.png")
+def og_imagen(slug: str, db: Session = Depends(get_db)) -> Response:
+    """Imagen para compartir en redes con el estado actual (ver pulso/web/og.py)."""
+    from . import og  # Pillow solo se carga si alguien comparte
+
+    dominio = urlsplit(get_settings().public_url).hostname or "isdown"
+    if slug == "isdown":
+        data = og.imagen("Estado de servicios en tiempo real", "operativo", "En vivo", None, 0, dominio)
+    else:
+        svc = _service_or_404(db, slug)
+        st = db.get(ServiceState, svc.id)
+        n = db.scalar(select(func.count()).select_from(Report).where(
+            Report.service_id == svc.id, Report.ts >= utcnow() - timedelta(hours=1))) or 0
+        state = _state(st)
+        data = og.imagen(svc.name, state, LABELS[state], st.since if st and state != "desconocido" else None, n, dominio)
+    return Response(data, media_type="image/png", headers={"Cache-Control": "public, max-age=120"})
+
+
+@app.get("/incidentes", response_class=HTMLResponse)
+def incidentes(request: Request, db: Session = Depends(get_db)):
+    rows = db.scalars(select(Incident).order_by(Incident.started_at.desc()).limit(100)).all()
+    signals = db.scalars(select(ExternalSignal).where(ExternalSignal.started_at >= utcnow() - timedelta(days=2))
+                         .order_by(ExternalSignal.started_at.desc()).limit(50)).all()
+    from ..senales import SOURCE_NAME
+
+    return templates.TemplateResponse(request, "incidents.html", {"incidents": rows, "signals": signals,
+                                                                  "SOURCE_NAME": SOURCE_NAME})
+
+
+@app.get("/metodologia", response_class=HTMLResponse)
+def metodologia(request: Request, db: Session = Depends(get_db)):
+    regions = db.scalars(select(Region).order_by(Region.name)).all()
+    return templates.TemplateResponse(request, "metodologia.html", {"regions": regions})
+
+
+@app.get("/terminos", response_class=HTMLResponse)
+def terminos(request: Request):
+    return templates.TemplateResponse(request, "terminos.html", {"contact_email": get_settings().contact_email})
+
+
+@app.get("/robots.txt", response_class=PlainTextResponse)
+def robots() -> str:
+    return f"User-agent: *\nDisallow: /api/interno/\nDisallow: /admin\nSitemap: {get_settings().public_url}/sitemap.xml\n"
+
+
+@app.get("/sitemap.xml")
+def sitemap(db: Session = Depends(get_db)) -> Response:
+    base = get_settings().public_url.rstrip("/")
+    urls = [f"{base}/", f"{base}/servicios", f"{base}/incidentes", f"{base}/metodologia", f"{base}/terminos"]
+    urls += [f"{base}/s/{svc.slug}" for svc in db.scalars(select(Service).where(Service.active.is_(True)))]
+    body = '<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">' + \
+           "".join(f"<url><loc>{u}</loc><changefreq>always</changefreq></url>" for u in urls) + "</urlset>"
+    return Response(body, media_type="application/xml")
+
+
+# ------------------------------------------------------------------ API pública
+def _svc_json(svc: Service, st: ServiceState | None) -> dict:
+    return {"slug": svc.slug, "nombre": svc.name, "categoria": svc.category, "pais": svc.country,
+            "estado": _state(st), "estado_texto": LABELS[_state(st)], "desde": st.since if st else None,
+            "motivos": st.reasons if st else [], "causa_probable": provider_name(st.cause_provider) if st and st.cause_provider else None,
+            "reportes_recientes": st.reports_recent if st else 0, "url": f"/s/{svc.slug}"}
+
+
+@app.get("/api/salud")
+def api_salud(db: Session = Depends(get_db)) -> JSONResponse:
+    """Para un monitor externo: 200 si las sondas reportan y el motor corre; 503 si no."""
+    r = salud.revisar(db)
+    body = {**r, "ultima_sonda": r["ultima_sonda"].isoformat() if r["ultima_sonda"] else None,
+            "ultimo_calculo": r["ultimo_calculo"].isoformat() if r["ultimo_calculo"] else None}
+    return JSONResponse(body, status_code=200 if r["ok"] else 503, headers={"Cache-Control": "no-store"})
+
+
+@app.get("/api/estado")
+def api_estado(db: Session = Depends(get_db)) -> dict:
+    return {"generado": utcnow(), "alerta_global": alerta.actual(),
+            "servicios": [_svc_json(a, b) for a, b in _all_services(db)]}
+
+
+@app.get("/api/servicios/{slug}")
+def api_servicio(slug: str, db: Session = Depends(get_db)) -> dict:
+    svc = _service_or_404(db, slug)
+    st = db.get(ServiceState, svc.id)
+    d = _svc_json(svc, st)
+    d["regiones"] = st.regions if st else {}
+    return d
+
+
+class ReportIn(BaseModel):
+    tipo: str = Field(max_length=20)  # se valida contra las opciones del servicio (pulso/reportes.py)
+    texto: str = Field(default="", max_length=400)  # solo con "otro"; no se publica
+    sitio_web: str = Field(default="", max_length=200)  # trampa para robots: debe venir vacío
+
+
+def _ip_hash(request: Request) -> str:
+    cfg = get_settings()
+    ip = request.client.host if request.client else "0.0.0.0"
+    day = utcnow().strftime("%Y-%m-%d")
+    return hashlib.sha256(f"{cfg.report_ip_salt}|{day}|{ip}".encode()).hexdigest()
+
+
+@app.post("/api/reportar/{slug}")
+def reportar(slug: str, body: ReportIn, request: Request, db: Session = Depends(get_db)) -> dict:
+    cfg = get_settings()
+    # Solo desde nuestro propio sitio (evita que otros sitios inflen reportes con formularios ocultos).
+    origin = request.headers.get("origin") or ""
+    if urlsplit(origin).netloc != urlsplit(cfg.public_url).netloc:
+        raise HTTPException(403, "Origen no permitido.")
+    if body.sitio_web:
+        return {"ok": True}  # robot: se ignora en silencio
+    svc = _service_or_404(db, slug)
+    if body.tipo not in reportes.opciones(svc.slug, svc.category):
+        raise HTTPException(422, "Tipo de reporte no válido para este servicio.")
+    h = _ip_hash(request)
+    now = utcnow()
+    recent_same = db.scalar(select(func.count(Report.id)).where(
+        Report.service_id == svc.id, Report.ip_hash == h,
+        Report.ts >= now - timedelta(minutes=cfg.report_per_service_minutes)))
+    if recent_same:
+        return JSONResponse({"ok": False, "mensaje": "Ya registramos tu reporte. Gracias."}, status_code=429)
+    hour = db.scalar(select(func.count(Report.id)).where(Report.ip_hash == h, Report.ts >= now - timedelta(hours=1)))
+    if hour >= cfg.report_per_ip_hour:
+        return JSONResponse({"ok": False, "mensaje": "Demasiados reportes desde tu conexión. Intenta más tarde."},
+                            status_code=429)
+    place = geo.locate(request.client.host if request.client else None, request.headers)  # la IP no se guarda
+    texto = reportes.limpiar_texto(body.texto) if body.tipo == "otro" else None
+    db.add(Report(service_id=svc.id, kind=body.tipo, ip_hash=h, ts=now, country=place.country, region=place.region,
+                  city=place.city, texto=texto))
+    return {"ok": True, "mensaje": "Gracias. Tu reporte ayuda a detectar problemas antes."}
+
+
+# ------------------------------------------------------------------ API interna (sondas)
+def checker_region(x_pulso_region: str = Header(...), x_pulso_firma: str = Header(...)) -> str:
+    cfg = get_settings()
+    region = x_pulso_region.strip()[:40]
+    if not region or not region.replace("-", "").replace("_", "").isalnum():
+        raise HTTPException(400, "región inválida")
+    expected = hmac.new(cfg.checker_token.encode(), region.encode(), "sha256").hexdigest()
+    if not hmac.compare_digest(expected, x_pulso_firma):
+        raise HTTPException(401, "firma inválida")
+    return region
+
+
+@app.get("/api/interno/objetivos")
+def objetivos(region: str = Depends(checker_region), db: Session = Depends(get_db)) -> Response:
+    rows = [{"id": svc.id, "url": svc.url} for svc in db.scalars(select(Service).where(Service.active.is_(True)))]
+    return JSONResponse(rows, headers={"Cache-Control": "no-store"})
+
+
+class CheckIn(BaseModel):
+    service_id: int
+    kind: str
+    status_code: int | None = None
+    latency_ms: int | None = Field(default=None, ge=0, le=120_000)
+    detail: str = Field(default="", max_length=200)
+    cdn: str | None = Field(default=None, max_length=40)
+    ip: str | None = Field(default=None, max_length=64)
+
+
+@app.post("/api/interno/resultados")
+def resultados(items: list[CheckIn], region: str = Depends(checker_region), db: Session = Depends(get_db)) -> Response:
+    if len(items) > 5000:
+        raise HTTPException(413, "demasiados resultados")
+    now = utcnow()
+    valid = set(db.scalars(select(Service.id).where(Service.active.is_(True))))
+    cdn_now = {(d.service_id): d for d in db.scalars(select(Dependency).where(Dependency.kind == "cdn"))}
+    n = 0
+    for it in items:
+        if it.service_id not in valid or it.kind not in CHECK_KINDS:
+            continue
+        db.add(Check(service_id=it.service_id, region=region, ts=now, kind=it.kind, status_code=it.status_code,
+                     latency_ms=it.latency_ms, detail=it.detail))
+        n += 1
+        if it.cdn:
+            d = cdn_now.get(it.service_id)
+            if d is None:
+                db.add(Dependency(service_id=it.service_id, kind="cdn", provider_key=it.cdn, detail="cabeceras HTTP",
+                                  updated_at=now))
+            elif d.provider_key != it.cdn:
+                d.provider_key, d.updated_at = it.cdn, now
+    reg = db.get(Region, region) or Region(name=region)
+    reg.last_seen_at = now
+    db.add(reg)
+    return JSONResponse({"guardados": n}, headers={"Cache-Control": "no-store"})
+
+
+@app.exception_handler(404)
+async def not_found(request: Request, exc):
+    if request.url.path.startswith("/api/"):
+        return JSONResponse({"detail": getattr(exc, "detail", "No encontrado")}, status_code=404)
+    ctx: dict = {"retirado": None, "parecidos": []}
+    path = request.url.path
+    if path.startswith("/s/"):
+        slug = path[3:].strip("/")[:80]
+        try:
+            with session_scope() as db:
+                retirado = db.scalar(select(Service).where(Service.slug == slug, Service.active.is_(False)))
+                activos = list(db.scalars(select(Service).where(Service.active.is_(True))))
+                consulta = retirado.name if retirado else slug.replace("-", " ")
+                parecidos = [x for _, x in buscar.buscar(consulta, activos, limite=6)]
+                if retirado and not parecidos:  # al menos, otros de la misma categoría y país
+                    parecidos = sorted((x for x in activos if x.category == retirado.category
+                                        and x.country == retirado.country), key=lambda x: x.name)[:6]
+                ctx = {"retirado": retirado.name if retirado else None,
+                       "parecidos": [{"slug": x.slug, "name": x.name, "category": x.category} for x in parecidos]}
+        except Exception:  # una página de error nunca debe fallar
+            pass
+    return templates.TemplateResponse(request, "404.html", ctx, status_code=404)

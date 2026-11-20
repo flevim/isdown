@@ -1,0 +1,101 @@
+# Pulso, servidor central de producción (Oracle Cloud u otro VPS).
+#
+#   cd deploy/central
+#   cp env.ejemplo .env      # y complete los valores
+#   docker compose up -d --build
+#
+# Publica solo los puertos 80 y 443 (Caddy obtiene y renueva el certificado HTTPS solo).
+# La web, la base y el programador quedan en la red interna.
+
+x-app: &app
+  image: pulso:prod
+  pull_policy: never
+  env_file: .env
+  environment:
+    PULSO_ENV: produccion
+    PULSO_DATABASE_URL: postgresql+psycopg://pulso:${POSTGRES_PASSWORD}@db:5432/pulso
+    PULSO_COOKIE_SECURE: "true"
+    PULSO_SIMULACRO_HOST: ""
+  restart: unless-stopped
+  security_opt: ["no-new-privileges:true"]
+  cap_drop: ["ALL"]
+  logging:
+    driver: json-file
+    options: {max-size: "10m", max-file: "3"}
+
+services:
+  db:
+    image: postgres:18.1-alpine
+    environment:
+      POSTGRES_USER: pulso
+      POSTGRES_DB: pulso
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Defina POSTGRES_PASSWORD en .env}
+    volumes: [pgdata:/var/lib/postgresql]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U pulso -d pulso"]
+      interval: 10s
+      retries: 20
+    restart: unless-stopped
+
+  web:
+    <<: *app
+    build: ../..
+    pull_policy: build
+    volumes: ["./data:/app/data:ro"]
+    depends_on:
+      db: {condition: service_healthy}
+
+  scheduler:
+    <<: *app
+    command: ["python", "-m", "pulso.scheduler"]
+    volumes: ["./data:/app/data"]   # descarga mensual de la base DB-IP
+    depends_on: [web]
+
+  # Sonda en el mismo servidor (primera ubicación). Las demás van en otros países (deploy/sonda).
+  sonda:
+    <<: *app
+    command: ["python", "-m", "pulso.checker"]
+    environment:
+      PULSO_ENV: produccion
+      PULSO_CENTRAL_URL: http://web:8090
+      PULSO_CHECKER_REGION: ${PULSO_REGION_LOCAL:-santiago}
+      PULSO_SIMULACRO_HOST: ""
+    read_only: true
+    depends_on: [web]
+
+  caddy:
+    image: caddy:2.10.2-alpine
+    ports: ["80:80", "443:443"]
+    environment:
+      PULSO_DOMINIO: ${PULSO_DOMINIO:?Defina PULSO_DOMINIO en .env}
+      PULSO_DOMINIO_ANTERIOR: ${PULSO_DOMINIO_ANTERIOR:-}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on: [web]
+    restart: unless-stopped
+
+  # Respaldo diario de la base: guarda 14 días en deploy/central/respaldos/
+  respaldo:
+    image: postgres:18.1-alpine
+    environment:
+      PGPASSWORD: ${POSTGRES_PASSWORD}
+    volumes: ["./respaldos:/respaldos"]
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - |
+        while true; do
+          f=/respaldos/pulso-$$(date +%Y%m%d).sql.gz
+          pg_dump -h db -U pulso pulso | gzip > "$$f.tmp" && mv "$$f.tmp" "$$f" && echo "respaldo: $$f"
+          find /respaldos -name 'pulso-*.sql.gz' -mtime +14 -delete
+          sleep 86400
+        done
+    depends_on:
+      db: {condition: service_healthy}
+    restart: unless-stopped
+
+volumes:
+  pgdata: {}
+  caddy_data: {}
+  caddy_config: {}

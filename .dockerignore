@@ -1,0 +1,13 @@
+*.pyc
+.env
+.hallmark
+.pruebas.db
+.pytest_cache
+.venv
+__pycache__
+data
+deploy/central/.env
+deploy/central/data
+deploy/central/respaldos
+deploy/sonda/.env
+frontend

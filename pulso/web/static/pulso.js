@@ -1,0 +1,309 @@
+// Pulso: actualización automática de estados y botón de reportes. Sin cookies ni rastreadores.
+(function () {
+  "use strict";
+  var LABELS = { operativo: "Funciona", mantenimiento: "En mantenimiento", degradado: "Lento",
+    problemas: "Con problemas", caido: "Caído", desconocido: "Sin datos" };
+
+  function refresh() {
+    var nodes = document.querySelectorAll("[data-slug]");
+    if (!nodes.length) return;
+    fetch("/api/estado", { headers: { Accept: "application/json" } })
+      .then(function (r) { return r.ok ? r.json() : null; })
+      .then(function (data) {
+        if (!data) return;
+        var alarm = document.getElementById("alerta-global");
+        if (alarm) {
+          var a = alarm.querySelector("[data-alerta-texto]");
+          if (data.alerta_global) {
+            a.textContent = data.alerta_global.texto;
+            a.setAttribute("href", data.alerta_global.url);
+            alarm.hidden = false;
+          } else {
+            alarm.hidden = true;
+          }
+        }
+        // En la pestaña del navegador: "(2) ¿Está caído?…" cuando hay servicios caídos o con problemas.
+        var malos = data.servicios.filter(function (x) { return x.estado === "caido" || x.estado === "problemas"; }).length;
+        document.title = (malos ? "(" + malos + ") " : "") + document.title.replace(/^\(\d+\) /, "");
+        var bySlug = {};
+        data.servicios.forEach(function (s) { bySlug[s.slug] = s; });
+        nodes.forEach(function (el) {
+          var s = bySlug[el.getAttribute("data-slug")];
+          if (!s) return;
+          el.className = el.className.replace(/row-\w+/, "row-" + s.estado);
+          var st = el.querySelector("[data-state]");
+          if (st) { st.className = "st st-" + s.estado; st.textContent = LABELS[s.estado] || s.estado; }
+        });
+        stamp();
+      })
+      .catch(function () { /* sin conexión: se reintenta en el próximo ciclo */ });
+  }
+  // Hora de la última actualización, junto al botón "Actualizar" (que recarga la página).
+  function stamp() {
+    var t = new Date().toLocaleTimeString("es-CL", { hour: "2-digit", minute: "2-digit", hour12: false });
+    document.querySelectorAll("[data-actualizado]").forEach(function (el) {
+      el.textContent = "Actualizado a las " + t + ". Se actualiza solo cada minuto.";
+    });
+  }
+  stamp();
+  setInterval(refresh, 60000);
+
+  // "Buscar" de la barra inferior: lleva el foco al buscador de la página (sin JS, el enlace igual llega).
+  function focusSearch(id) {
+    var input = document.getElementById(id);
+    if (!input) return false;
+    input.scrollIntoView({ block: "center" });
+    input.focus({ preventScroll: true });
+    return true;
+  }
+  document.querySelectorAll("[data-focus]").forEach(function (link) {
+    link.addEventListener("click", function (ev) {
+      if (focusSearch(link.getAttribute("data-focus"))) ev.preventDefault();
+    });
+  });
+  if (location.hash === "#q") focusSearch("q");
+
+  // Buscador predictivo: sugiere servicios mientras se escribe, aunque el nombre no esté exacto.
+  // Sin JS, el formulario sigue buscando igual en la portada.
+  var STATE_SHORT = LABELS;
+  function predictive(input) {
+    var form = input.form;
+    var list = document.createElement("ul");
+    var listId = input.id + "-sugerencias";
+    list.id = listId;
+    list.className = "suggest";
+    list.setAttribute("role", "listbox");
+    list.hidden = true;
+    form.appendChild(list);
+    input.setAttribute("role", "combobox");
+    input.setAttribute("aria-autocomplete", "list");
+    input.setAttribute("aria-controls", listId);
+    input.setAttribute("aria-expanded", "false");
+    var items = [], active = -1, timer = null, seq = 0;
+
+    function close() { list.hidden = true; input.setAttribute("aria-expanded", "false"); input.removeAttribute("aria-activedescendant"); active = -1; }
+    function mark(i) {
+      items.forEach(function (li, k) { li.setAttribute("aria-selected", k === i ? "true" : "false"); });
+      active = i;
+      if (i >= 0) input.setAttribute("aria-activedescendant", items[i].id); else input.removeAttribute("aria-activedescendant");
+    }
+    function render(res) {
+      list.textContent = "";
+      items = res.map(function (r, i) {
+        var li = document.createElement("li");
+        li.id = listId + "-" + i;
+        li.setAttribute("role", "option");
+        li.className = "suggest__item row-" + r.estado;
+        var a = document.createElement("a");
+        a.href = "/s/" + encodeURIComponent(r.slug);
+        a.tabIndex = -1;
+        var name = document.createElement("span");
+        name.className = "suggest__name";
+        name.textContent = r.nombre;
+        var meta = document.createElement("span");
+        meta.className = "suggest__meta";
+        meta.textContent = r.categoria + " · " + r.pais;
+        var st = document.createElement("span");
+        st.className = "st st-" + r.estado;
+        st.textContent = STATE_SHORT[r.estado] || r.estado;
+        a.appendChild(name); a.appendChild(meta); a.appendChild(st);
+        li.appendChild(a);
+        li.addEventListener("mousedown", function (ev) { ev.preventDefault(); location.href = a.href; });
+        list.appendChild(li);
+        return li;
+      });
+      if (res.length && res[0].aproximado) {
+        var hint = document.createElement("li");
+        hint.className = "suggest__hint";
+        hint.setAttribute("role", "presentation");
+        hint.textContent = "Quizás buscabas:";
+        list.insertBefore(hint, list.firstChild);
+      }
+      mark(-1);
+      list.hidden = !items.length;
+      input.setAttribute("aria-expanded", items.length ? "true" : "false");
+    }
+    function query() {
+      var q = input.value.trim();
+      if (q.length < 2) { close(); return; }
+      var my = ++seq;
+      fetch("/api/buscar?q=" + encodeURIComponent(q), { headers: { Accept: "application/json" } })
+        .then(function (r) { return r.ok ? r.json() : { resultados: [] }; })
+        .then(function (d) { if (my === seq) render(d.resultados || []); })
+        .catch(function () { close(); });
+    }
+    input.addEventListener("input", function () { clearTimeout(timer); timer = setTimeout(query, 120); });
+    input.addEventListener("focus", function () { if (items.length && input.value.trim().length >= 2) { list.hidden = false; input.setAttribute("aria-expanded", "true"); } });
+    input.addEventListener("blur", function () { setTimeout(close, 100); });
+    input.addEventListener("keydown", function (ev) {
+      if (list.hidden || !items.length) return;
+      if (ev.key === "ArrowDown") { ev.preventDefault(); mark((active + 1) % items.length); }
+      else if (ev.key === "ArrowUp") { ev.preventDefault(); mark(active <= 0 ? items.length - 1 : active - 1); }
+      else if (ev.key === "Escape") { close(); }
+      else if (ev.key === "Enter" && active >= 0) { ev.preventDefault(); location.href = items[active].querySelector("a").href; }
+    });
+  }
+  ["q", "q-top"].forEach(function (id) { var el = document.getElementById(id); if (el && el.form) predictive(el); });
+
+  var form = document.getElementById("report-form");
+  var otroBtn = document.querySelector("[data-mostrar-otro]");
+  if (otroBtn) {
+    otroBtn.addEventListener("click", function () {
+      var box = document.getElementById("otro-box");
+      box.hidden = !box.hidden;
+      otroBtn.setAttribute("aria-expanded", box.hidden ? "false" : "true");
+      if (!box.hidden) box.querySelector("textarea").focus();
+    });
+  }
+  if (form) {
+    var msg = document.getElementById("report-msg");
+    form.addEventListener("submit", function (ev) {
+      ev.preventDefault();
+      var tipo = ev.submitter ? ev.submitter.value : "otro";
+      var buttons = form.querySelectorAll("button");
+      buttons.forEach(function (b) { b.disabled = true; });
+      fetch("/api/reportar/" + encodeURIComponent(form.getAttribute("data-slug")), {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ tipo: tipo, texto: tipo === "otro" && form.elements.texto ? form.elements.texto.value : "",
+                               sitio_web: form.elements.sitio_web.value })
+      })
+        .then(function (r) { return r.json().catch(function () { return {}; }); })
+        .then(function (d) { msg.textContent = d.mensaje || "Gracias por tu reporte."; })
+        .catch(function () { msg.textContent = "No pudimos registrar el reporte. Intenta de nuevo."; buttons.forEach(function (b) { b.disabled = false; }); });
+    });
+  }
+  // ---------- Filtro por país de la lista completa (en la portada): oculta filas y categorías vacías.
+  var filtro = document.querySelector("[data-filtro-pais]");
+  if (filtro) {
+    filtro.addEventListener("change", function () {
+      var p = filtro.value;
+      document.querySelectorAll("[data-board]").forEach(function (sec) {
+        var visibles = 0;
+        sec.querySelectorAll("tr[data-pais]").forEach(function (tr) {
+          var ok = !p || tr.getAttribute("data-pais") === p || tr.getAttribute("data-pais") === "global";
+          tr.hidden = !ok;
+          if (ok) visibles++;
+        });
+        sec.hidden = visibles === 0;
+      });
+    });
+  }
+
+  // ---------- Mis servicios: se guardan solo en este navegador (localStorage), sin cuenta ni cookies.
+  var KEY = "isdown:fijados";
+  function pinned() {
+    try { var v = JSON.parse(localStorage.getItem(KEY) || "[]"); return Array.isArray(v) ? v : []; }
+    catch (e) { return []; }
+  }
+  function savePinned(list) { try { localStorage.setItem(KEY, JSON.stringify(list.slice(0, 30))); } catch (e) { /* modo privado */ } }
+
+  var pinBtn = document.querySelector("[data-fijar]");
+  if (pinBtn) {
+    var slug = pinBtn.getAttribute("data-fijar");
+    var paint = function () {
+      var on = pinned().some(function (p) { return p.slug === slug; });
+      pinBtn.textContent = on ? "Fijado ★" : "Fijar";
+      pinBtn.setAttribute("aria-pressed", on ? "true" : "false");
+    };
+    pinBtn.addEventListener("click", function () {
+      var list = pinned(), i = -1;
+      list.forEach(function (p, k) { if (p.slug === slug) i = k; });
+      if (i >= 0) list.splice(i, 1); else list.unshift({ slug: slug, nombre: pinBtn.getAttribute("data-nombre") });
+      savePinned(list);
+      paint();
+    });
+    paint();
+    pinBtn.hidden = false;
+  }
+
+  var mine = document.querySelector("[data-mis-servicios]");
+  if (mine && pinned().length) {
+    var ul = document.createElement("ul");
+    ul.className = "mine";
+    pinned().forEach(function (p) {
+      var li = document.createElement("li");
+      li.className = "row-desconocido";
+      li.setAttribute("data-slug", p.slug);
+      var a = document.createElement("a");
+      a.href = "/s/" + encodeURIComponent(p.slug);
+      a.textContent = p.nombre || p.slug;
+      var st = document.createElement("span");
+      st.className = "st st-desconocido";
+      st.setAttribute("data-state", "");
+      st.textContent = LABELS.desconocido;
+      li.appendChild(a); li.appendChild(st);
+      ul.appendChild(li);
+    });
+    mine.textContent = "";
+    mine.appendChild(ul);
+    refresh();  // trae el estado actual de cada uno
+  }
+
+  // ---------- Compartir: menú nativo del celular, o copiar el enlace.
+  var shareBtn = document.querySelector("[data-compartir]");
+  if (shareBtn) {
+    shareBtn.hidden = false;
+    shareBtn.addEventListener("click", function () {
+      var data = { title: shareBtn.getAttribute("data-titulo"), url: location.href.split("#")[0] };
+      if (navigator.share) { navigator.share(data).catch(function () {}); return; }
+      if (navigator.clipboard) {
+        navigator.clipboard.writeText(data.url).then(function () {
+          shareBtn.textContent = "Enlace copiado";
+          setTimeout(function () { shareBtn.textContent = "Compartir"; }, 2500);
+        });
+      }
+    });
+  }
+
+  // ---------- ¿Es solo a mí? El navegador intenta conectarse al sitio; con mode "no-cors" la promesa
+  // se cumple si el servidor respondió algo (cualquier código) y falla si no hubo conexión.
+  var solo = document.querySelector("[data-solo]");
+  if (solo && window.fetch && window.AbortController) {
+    solo.hidden = false;
+    var btn = solo.querySelector("[data-solo-probar]");
+    var out = solo.querySelector("[data-solo-resultado]");
+    var nombre = solo.getAttribute("data-nombre");
+    var ours = solo.getAttribute("data-estado");
+    var nUb = parseInt(solo.getAttribute("data-ubicaciones"), 10) || 0;
+    var ubic = nUb === 1 ? "nuestra ubicación" : "nuestras " + nUb + " ubicaciones";
+    var malo = ours === "caido" || ours === "problemas" || ours === "degradado";
+
+    var probe = function (url, ms) {
+      var ctrl = new AbortController();
+      var t = setTimeout(function () { ctrl.abort(); }, ms);
+      var t0 = performance.now();
+      return fetch(url, { mode: "no-cors", cache: "no-store", credentials: "omit", redirect: "follow", signal: ctrl.signal })
+        .then(function () { clearTimeout(t); return { ok: true, ms: Math.round(performance.now() - t0) }; },
+              function (e) { clearTimeout(t); return { ok: false, timeout: e && e.name === "AbortError" }; });
+    };
+
+    btn.addEventListener("click", function () {
+      var target = solo.getAttribute("data-url");
+      if (!/^https:/i.test(target)) { out.textContent = "Este sitio no usa una conexión segura (https), así que no podemos probarlo desde tu navegador."; return; }
+      btn.disabled = true;
+      out.textContent = "Probando…";
+      // Primero, ¿tienes internet? (pedimos algo pequeño a isdown)
+      probe("/api/salud?_=" + Date.now(), 8000).then(function (me) {
+        if (!me.ok) { out.textContent = "No pudimos conectarnos ni siquiera a isdown. Revisa tu conexión a internet o tu wifi."; return null; }
+        var sep = target.indexOf("?") < 0 ? "?" : "&";
+        return probe(target + sep + "_isdown=" + Date.now(), 12000);
+      }).then(function (r) {
+        if (!r) return;
+        var msg;
+        if (r.ok && !malo) {
+          msg = nombre + " responde desde tu conexión (" + r.ms + " ms) y también desde " + ubic + ". Si igual te falla, puede ser una función específica (iniciar sesión, pagos), la app o tu dispositivo.";
+        } else if (r.ok && malo) {
+          msg = nombre + " responde desde tu conexión, pero detectamos problemas. Puede estar fallando solo en partes o para algunas personas.";
+        } else if (!malo && ours !== "desconocido") {
+          msg = (r.timeout ? nombre + " no respondió a tiempo" : "No pudimos conectarnos a " + nombre) + " desde tu conexión, pero desde " + ubic + " funciona. Probablemente es tu internet, tu wifi, tu operador o un bloqueo de tu red.";
+        } else if (malo) {
+          msg = "Tampoco carga desde tu conexión. No es tu internet: el problema parece ser de " + nombre + ".";
+        } else {
+          msg = (r.timeout ? nombre + " no respondió a tiempo" : "No pudimos conectarnos a " + nombre) + " desde tu conexión. Aún no tenemos mediciones propias para comparar.";
+        }
+        out.textContent = msg;
+      }).then(function () { btn.disabled = false; btn.textContent = "Probar de nuevo"; });
+    });
+  }
+})();

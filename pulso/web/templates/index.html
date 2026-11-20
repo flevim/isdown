@@ -1,0 +1,96 @@
+{% extends "base.html" %}
+{% from "_state.html" import state_text %}
+{% from "_mapa_cl.html" import mapa_cl %}
+{% set malos = counts.caido + counts.problemas %}
+{% set estado_global = 'caido' if counts.caido else ('problemas' if counts.problemas else 'operativo') %}
+{% block title %}{% if malos %}({{ malos }}) {% endif %}¿Está caído? Estado de servicios en tiempo real | isdown{% endblock %}
+{% block content %}
+<section class="sign sign--ahora sign--{{ estado_global }}">
+  <div>
+    <p class="kicker"><span class="live-dot" aria-hidden="true"></span>En vivo · {{ hora }} · ¿Está caído?</p>
+    <h1 class="headline">{{ titular }}</h1>
+    <p class="lead">{{ bajada }}</p>
+    <form class="search search--simple" action="/servicios" method="get" role="search">
+      <label for="q" class="visually-hidden">Buscar servicio</label>
+      <input id="q" name="q" type="search" placeholder="Busca un servicio: WhatsApp, BancoEstado, SII…" autocomplete="off">
+      <button type="submit" class="btn btn--primary">Buscar</button>
+    </form>
+    <dl class="stats">
+      <div class="stat stat--up{{ ' stat--cero' if not counts.operativo }}"><dt>Funcionan</dt><dd>{{ counts.operativo }}</dd></div>
+      <div class="stat stat--warn{{ ' stat--cero' if not (counts.problemas + counts.degradado) }}"><dt>Con problemas{% if counts.degradado %} o lentos{% endif %}</dt><dd>{{ counts.problemas + counts.degradado }}</dd></div>
+      <div class="stat stat--down{{ ' stat--cero' if not counts.caido }}"><dt>Caídos</dt><dd>{{ counts.caido }}</dd></div>
+    </dl>
+    <div class="refresh">
+      <p class="meta">{{ regions|length }} {{ 'ubicación' if regions|length == 1 else 'ubicaciones' }} midiendo · <span data-actualizado>se actualiza solo cada minuto</span></p>
+      <a href="" class="btn btn--quiet" data-actualizar>Actualizar</a>
+    </div>
+  </div>
+</section>
+
+<section aria-labelledby="h-fallando">
+  <h2 id="h-fallando" class="label">Fallando ahora</h2>
+  {% if fallando %}
+  <div class="cards">
+    {% for f in fallando %}
+    {% set state = f.st.state %}
+    <article class="fail-card fail-card--{{ state }} row-{{ state }}" data-slug="{{ f.svc.slug }}">
+      <header>
+        <h3><a href="/s/{{ f.svc.slug }}">{{ f.svc.name }}</a></h3>
+        {{ state_text(state) }}
+      </header>
+      <p>Desde {{ f.st.since|hace }}{% if f.reportes %} · {{ f.reportes }} reporte{{ 's' if f.reportes != 1 }} en la última hora{% endif %}</p>
+      {% if f.st.cause_provider %}<p class="meta">Posible causa: {{ provider_name(f.st.cause_provider) }}.</p>
+      {% elif f.st.reasons %}<p class="meta">{{ f.st.reasons[0] }}</p>{% endif %}
+      {% if f.mayoria %}<p class="meta">La mayoría reporta «{{ f.mayoria }}».</p>{% endif %}
+      {% if f.dependen %}<p class="meta"><a href="/s/{{ f.svc.slug }}#h-dependen">Efecto dominó: {{ f.dependen }} servicios dependen de él{% if f.dependen_mal %}, {{ f.dependen_mal }} con problemas{% endif %}</a></p>{% endif %}
+    </article>
+    {% endfor %}
+  </div>
+  {% if lentos %}<p class="meta slow-line">Además, más lentos de lo normal: {% for x in lentos[:8] %}<a href="/s/{{ x.slug }}">{{ x.name }}</a>{{ ', ' if not loop.last }}{% endfor %}{% if lentos|length > 8 %} y {{ lentos|length - 8 }} más{% endif %}.</p>{% endif %}
+  {% if mas_fallando %}<p class="meta"><a href="/incidentes">Y {{ mas_fallando }} más en incidentes</a></p>{% endif %}
+  {% else %}
+  <p class="plate plate--calm">No detectamos problemas importantes en este momento.</p>
+  {% if lentos %}<p class="meta slow-line">Más lentos de lo normal: {% for x in lentos[:8] %}<a href="/s/{{ x.slug }}">{{ x.name }}</a>{{ ', ' if not loop.last }}{% endfor %}{% if lentos|length > 8 %} y {{ lentos|length - 8 }} más{% endif %}.</p>{% endif %}
+  {% endif %}
+</section>
+
+<div class="grid-3 ahora-bottom">
+  <section aria-labelledby="h-mios" id="mis-servicios">
+    <h2 id="h-mios" class="label">Mis servicios</h2>
+    <div class="card-list" data-mis-servicios>
+      <p class="meta">Marca con «Fijar» los servicios que usas y aparecerán aquí. Se guardan solo en este navegador.</p>
+    </div>
+  </section>
+  <section aria-labelledby="h-top">
+    <h2 id="h-top" class="label">Más reportados en la última hora</h2>
+    <div class="card-list">
+      {% if top_reportados %}
+      <ol class="ranking">
+        {% for svc, st, n in top_reportados %}
+        <li class="row-{{ st.state if st else 'desconocido' }}" data-slug="{{ svc.slug }}"><a href="/s/{{ svc.slug }}">{{ svc.name }}</a><span class="figure">{{ n }}</span></li>
+        {% endfor %}
+      </ol>
+      {% else %}
+      <p class="meta">Nadie ha reportado problemas en la última hora.</p>
+      {% endif %}
+    </div>
+  </section>
+  <section aria-labelledby="h-mapa">
+    <h2 id="h-mapa" class="label">Dónde reportan en Chile</h2>
+    {{ mapa_cl(mapa, "Reportes por región de Chile en la última hora") }}
+  </section>
+</div>
+
+<section class="all" aria-labelledby="h-todos">
+  <h2 id="h-todos" class="label">Todos los servicios ({{ total }})</h2>
+  <div class="all__tools">
+    <label for="pais-lista" class="meta">País</label>
+    <select id="pais-lista" data-filtro-pais>
+      <option value="">Todos</option>
+      {% for code, name in COUNTRY.items() if code != 'global' %}<option value="{{ code }}">{{ name }}</option>{% endfor %}
+    </select>
+    <nav class="all__cats meta" aria-label="Categorías">{% for cat, rows in cats %}<a href="#{{ cat|slug_id }}">{{ cat }}</a>{{ ' · ' if not loop.last }}{% endfor %}</nav>
+  </div>
+  {% include "_board.html" %}
+</section>
+{% endblock %}

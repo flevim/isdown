@@ -1,0 +1,32 @@
+{% extends "base.html" %}
+{% block title %}Cómo funciona isdown: metodología | isdown{% endblock %}
+{% block content %}
+<div class="prose">
+<h1>Cómo funciona isdown</h1>
+<p>isdown combina cuatro fuentes para decir si un servicio funciona y, cuando falla, por qué podría estar fallando.</p>
+<h2>1. Mediciones propias desde varias ubicaciones</h2>
+<p>Cada minuto, sondas instaladas en distintos lugares visitan la página de inicio de cada servicio con una petición liviana (sin iniciar sesión ni ejecutar nada). Registramos si responde, cuánto tarda y qué error da.</p>
+<p>Ubicaciones registradas: {% for r in regions %}{{ r.name }}{% if not loop.last %}, {% endif %}{% else %}ninguna todavía{% endfor %}.</p>
+<h2>2. Páginas de estado oficiales</h2>
+<p>Leemos lo que informan las propias empresas (por ejemplo GitHub, Cloudflare, OpenAI, Mercado Pago, AWS, Google Cloud y Azure).</p>
+<h2>3. Reportes de las personas</h2>
+<p>Cualquiera puede avisar que tiene problemas. Son anónimos: no guardamos la dirección IP (solo una huella que cambia cada día para evitar abusos) ni usamos cookies.</p>
+<h2>4. Mapa de dependencias</h2>
+<p>Averiguamos qué proveedores usa cada servicio (DNS, red de entrega, alojamiento). Si varios servicios que dependen del mismo proveedor fallan a la vez, lo mostramos como posible causa común.</p>
+<h2>Cómo decidimos el estado</h2>
+<ul>
+  <li><strong>Caído</strong>: no responde desde al menos dos ubicaciones (y la mitad de las activas), o la empresa declara una falla mayor.</li>
+  <li><strong>Con problemas</strong>: falla desde dos ubicaciones, o muchas más personas que lo normal lo están reportando, o una fuente externa detecta una caída en su red. Si falla una sola ubicación y las demás responden, no cambiamos el estado: lo anotamos y seguimos observando.</li>
+  <li>Un sitio que nos redirige en bucle, o que tiene un certificado con la cadena incompleta (algo común en sitios públicos), <strong>responde</strong>: no lo marcamos como caído.</li>
+  <li><strong>Lento</strong>: responde, pero mucho más lento que su normal, visto desde al menos 2 ubicaciones.</li>
+  <li><strong>Sin datos</strong>: no tenemos mediciones, o el sitio bloquea a las sondas de forma permanente.</li>
+</ul>
+<p>Un sitio que responde «acceso denegado» a nuestras sondas (muchos bancos lo hacen), o una página anti-robots aunque venga con un código de error (por ejemplo, la página «temporalmente no disponible» que Amazon y Prime Video muestran solo a programas automáticos), <strong>no</strong> se considera caído: está respondiendo. En esos casos dependemos de los reportes de las personas y de la página oficial para detectar una falla real.</p>
+<h2>Límites</h2>
+<ul>
+  <li>Medimos la página de inicio: puede funcionar y aun así fallar el inicio de sesión, los pagos o la app.</li>
+  <li>Una falla de tu propio internet o de tu operador no se ve en nuestras sondas: para eso sirven los reportes.</li>
+  <li>La información es referencial y puede tener errores. No reemplaza los canales oficiales de cada empresa.</li>
+</ul>
+</div>
+{% endblock %}

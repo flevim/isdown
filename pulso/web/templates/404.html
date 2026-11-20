@@ -1,0 +1,18 @@
+{% extends "base.html" %}
+{% block title %}{{ 'Ya no vigilamos ' + retirado if retirado else 'No encontrado' }} | isdown{% endblock %}
+{% block content %}
+<div class="prose">
+  {% if retirado %}
+  <h1>Ya no vigilamos {{ retirado }}</h1>
+  <p>Lo sacamos de la lista porque no podíamos revisarlo de forma confiable: su sitio bloquea las revisiones automáticas aunque funcione en un navegador. Preferimos no mostrar un estado que podría estar equivocado.</p>
+  {% else %}
+  <h1>No encontrado</h1>
+  <p>No tenemos una página con esa dirección.</p>
+  {% endif %}
+  {% if parecidos %}
+  <h2>Quizás buscabas</h2>
+  <ul>{% for p in parecidos %}<li><a href="/s/{{ p.slug }}">{{ p.name }}</a> <span class="meta">({{ p.category }})</span></li>{% endfor %}</ul>
+  {% endif %}
+  <p><a href="/servicios">Ver todos los servicios</a></p>
+</div>
+{% endblock %}

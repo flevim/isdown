@@ -1,0 +1,75 @@
+# Pulso — despliegue local.
+#   cp .env.example .env   (y cambie los secretos)
+#   docker compose up -d --build
+# Sitio: http://localhost:8090
+#
+# En producción, las sondas NO van en este archivo: se instala una por país en un servidor
+# distinto (ver docs/despliegue.md). Aquí hay dos sondas locales solo para probar el consenso.
+
+x-app: &app
+  image: pulso:local
+  pull_policy: never
+  env_file: .env
+  environment:
+    PULSO_DATABASE_URL: postgresql+psycopg://pulso:${POSTGRES_PASSWORD}@db:5432/pulso
+  restart: unless-stopped
+  security_opt: ["no-new-privileges:true"]
+  cap_drop: ["ALL"]
+
+services:
+  db:
+    image: postgres:18.1-alpine
+    environment:
+      POSTGRES_USER: pulso
+      POSTGRES_DB: pulso
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Defina POSTGRES_PASSWORD en .env}
+    volumes: [pgdata:/var/lib/postgresql]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U pulso -d pulso"]
+      interval: 5s
+      retries: 20
+    restart: unless-stopped
+
+  web:
+    <<: *app
+    build: .
+    pull_policy: build
+    ports: ["127.0.0.1:8090:8090"]
+    volumes:
+      - ./data:/app/data:ro   # base de geolocalización DB-IP (opcional, ver scripts/descargar_geoip.py)
+    depends_on:
+      db: {condition: service_healthy}
+
+  scheduler:
+    <<: *app
+    command: ["python", "-m", "pulso.scheduler"]
+    depends_on:
+      web: {condition: service_started}
+
+  sonda-a:
+    <<: *app
+    command: ["python", "-m", "pulso.checker"]
+    environment:
+      PULSO_CENTRAL_URL: http://web:8090
+      PULSO_CHECKER_REGION: local-a
+    read_only: true
+    depends_on: [web]
+
+  sonda-b:
+    <<: *app
+    command: ["python", "-m", "pulso.checker"]
+    environment:
+      PULSO_CENTRAL_URL: http://web:8090
+      PULSO_CHECKER_REGION: local-b
+    read_only: true
+    depends_on: [web]
+
+  # Sitio de prueba para el simulacro de caída (solo con: docker compose --profile simulacro up -d)
+  objetivo:
+    <<: *app
+    command: ["uvicorn", "pulso.objetivo:app", "--host", "0.0.0.0", "--port", "8080"]
+    profiles: ["simulacro"]
+    read_only: true
+
+volumes:
+  pgdata: {}

@@ -1,0 +1,41 @@
+{% extends "base.html" %}
+{% from "_state.html" import state_text %}
+{% block title %}Catálogo | Panel de isdown{% endblock %}
+{% block content %}
+<div class="admin-head">
+  <h1>Catálogo ({{ total }} activos)</h1>
+  <div class="admin-actions">
+    <a class="btn btn--primary" href="/admin/servicios/nuevo">Agregar servicio</a>
+    <a class="btn" href="/admin/reportes">Textos de «Otro»</a>
+    <form method="post" action="/admin/salir"><input type="hidden" name="csrf" value="{{ csrf }}"><button type="submit" class="btn">Salir</button></form>
+  </div>
+</div>
+<form class="admin-filter" method="get" action="/admin" role="search">
+  <label for="aq" class="visually-hidden">Buscar en el catálogo</label>
+  <input id="aq" name="q" type="search" value="{{ q }}" placeholder="Nombre, identificador o URL">
+  <select name="pais" aria-label="País"><option value="">Todos los países</option>{% for c in COUNTRIES %}<option value="{{ c }}" {% if pais == c %}selected{% endif %}>{{ COUNTRY.get(c, c) }}</option>{% endfor %}</select>
+  <select name="cat" aria-label="Categoría"><option value="">Todas las categorías</option>{% for c in CATEGORIES %}<option {% if cat == c %}selected{% endif %}>{{ c }}</option>{% endfor %}</select>
+  <button type="submit" class="btn">Filtrar</button>
+</form>
+<section class="board">
+  <div class="table-wrap">
+  <table>
+    <thead><tr><th scope="col">Servicio</th><th scope="col">Categoría</th><th scope="col">País</th><th scope="col">URL revisada</th><th scope="col">Origen</th><th scope="col" class="state">Estado</th></tr></thead>
+    <tbody>
+    {% for svc, st in rows %}
+      <tr class="row-{{ st.state if st else 'desconocido' }}">
+        <td><a href="/admin/servicios/{{ svc.id }}">{{ svc.name }}</a>{% if not svc.active %} <span class="meta">(inactivo)</span>{% endif %}</td>
+        <td class="meta">{{ svc.category }}</td>
+        <td class="meta">{{ COUNTRY.get(svc.country, svc.country) }}</td>
+        <td class="meta url-cell">{{ svc.url }}</td>
+        <td class="meta">{{ 'panel' if svc.edited_by_admin else 'archivo' }}</td>
+        <td class="state">{{ state_text(st.state if st else 'desconocido') }}</td>
+      </tr>
+    {% else %}
+      <tr><td colspan="6">No hay servicios con esos filtros.</td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  </div>
+</section>
+{% endblock %}

@@ -1,0 +1,17 @@
+# Caddy obtiene el certificado de Let's Encrypt para PULSO_DOMINIO y lo renueva solo.
+# Envía la IP real del visitante a la web (cabecera X-Forwarded-For), que la usa solo en el
+# momento del reporte para la ubicación aproximada y nunca la guarda.
+{$PULSO_DOMINIO} {
+	encode zstd gzip
+	header {
+		-Server
+		Strict-Transport-Security "max-age=31536000"
+	}
+	reverse_proxy web:8090
+}
+
+# Dirección anterior (opcional): redirige al dominio actual para no romper enlaces viejos.
+# Si PULSO_DOMINIO_ANTERIOR está vacío, este bloque solo responde a "localhost" y no hace nada.
+{$PULSO_DOMINIO_ANTERIOR:localhost} {
+	redir https://{$PULSO_DOMINIO}{uri} permanent
+}

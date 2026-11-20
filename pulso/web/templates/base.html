@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>{% block title %}¿Está caído? Estado de servicios en tiempo real | isdown{% endblock %}</title>
+  <meta name="description" content="{% block description %}Estado en tiempo real de bancos, apps, gobierno, telecomunicaciones y proveedores de internet en Chile, Latinoamérica y el mundo. Con mediciones propias y la causa probable de cada caída.{% endblock %}">
+  <meta property="og:site_name" content="isdown">
+  <meta property="og:type" content="website">
+  <meta property="og:title" content="{% block og_title %}¿Está caído? Estado de servicios en tiempo real{% endblock %}">
+  <meta property="og:description" content="{{ self.description() }}">
+  <meta property="og:url" content="{{ PUBLIC_URL }}{{ request.url.path }}">
+  <meta property="og:image" content="{% block og_image %}{{ PUBLIC_URL }}/og/isdown.png{% endblock %}">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta name="twitter:card" content="summary_large_image">
+  {% if noindex %}<meta name="robots" content="noindex, nofollow">{% endif %}
+  <link rel="icon" href="/static/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/static/estilo.css">
+  <script src="/static/pulso.js" defer></script>
+</head>
+<body>
+  {% set path = request.url.path %}
+  {% set alerta = alerta_global() %}
+  <header class="slab">
+    <div class="container slab__inner">
+      <a href="/" class="wordmark" aria-label="isdown, inicio"><svg class="wordmark__mark" viewBox="0 0 72 48" aria-hidden="true" focusable="false"><polyline points="2,18 22,18 29,6 38,32 45,18 55,18 62,40"/></svg>isdown</a>
+      {% if path != '/' %}
+      <form class="slab-search" action="/servicios" method="get" role="search">
+        <label for="q-top" class="visually-hidden">Buscar otro servicio</label>
+        <input id="q-top" name="q" type="search" placeholder="Buscar otro servicio" autocomplete="off">
+        <button type="submit" class="btn btn--primary">Buscar</button>
+      </form>
+      {% endif %}
+      <nav class="slab__links" aria-label="Principal">
+        <a href="/" {% if path == '/' %}aria-current="page"{% endif %}>Ahora</a>
+        <a href="/servicios" {% if path == '/servicios' %}aria-current="page"{% endif %}>Servicios</a>
+        <a href="/incidentes" {% if path == '/incidentes' %}aria-current="page"{% endif %}>Incidentes</a>
+        <a href="/metodologia" {% if path == '/metodologia' %}aria-current="page"{% endif %}>Cómo funciona</a>
+      </nav>
+    </div>
+    {% set datos = estado_datos() %}
+    {% if datos %}<div class="stale" role="status"><div class="container"><p>{{ datos.texto }}</p></div></div>{% endif %}
+    <div id="alerta-global" class="alarm" role="status" {% if not alerta %}hidden{% endif %}>
+      <div class="container">
+        <a href="{{ alerta.url if alerta else '/' }}" data-alerta-texto>{{ alerta.texto if alerta else '' }}</a>
+      </div>
+    </div>
+  </header>
+  <main class="container">
+    {% block content %}{% endblock %}
+  </main>
+  <footer class="container colophon">
+    <p>isdown mide desde sus propias sondas, lee páginas de estado oficiales y suma los reportes de las personas.
+      Un servicio puede fallar para algunas personas y no para otras.</p>
+    <nav aria-label="Pie de página">
+      <a href="/metodologia">Cómo lo medimos</a>
+      <a href="/api/estado">API pública</a>
+      <a href="/terminos">Términos y contacto</a>
+    </nav>
+  </footer>
+  <nav class="thumbbar" aria-label="Accesos rápidos">
+    <a href="/" {% if path == '/' %}aria-current="page"{% endif %}>Ahora</a>
+    <a href="{{ '/#q' if path == '/' else '#q-top' }}" data-focus="{{ 'q' if path == '/' else 'q-top' }}">Buscar</a>
+    <a href="/servicios" {% if path == '/servicios' %}aria-current="page"{% endif %}>Servicios</a>
+    <a href="/incidentes" {% if path == '/incidentes' %}aria-current="page"{% endif %}>Incidentes</a>
+  </nav>
+</body>
+</html>

@@ -1,0 +1,11 @@
+fastapi==0.163.2
+uvicorn[standard]==0.54.0
+sqlalchemy==2.1.9
+psycopg[binary]==3.3.9
+pydantic-settings==2.16.3
+httpx==0.28.1
+dnspython==2.9.2
+jinja2==3.1.6
+maxminddb==3.3.0
+pillow==12.0.0
+tzdata==2025.2
