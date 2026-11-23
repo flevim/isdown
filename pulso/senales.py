@@ -13,6 +13,8 @@ aparece en la franja de alerta global.
 """
 from __future__ import annotations
 
+from zoneinfo import ZoneInfo
+
 import logging
 from datetime import datetime, timedelta, timezone
 from typing import Iterable
@@ -178,7 +180,7 @@ def texts_by_service(s: Session, services: Iterable[Service], now: datetime) -> 
     for svc in services:
         for asn in svc.asns or []:
             for sig in by_asn.get(str(asn), []):
-                when = aware(sig.started_at).strftime("%H:%M UTC")
+                when = aware(sig.started_at).astimezone(ZoneInfo("America/Santiago")).strftime("%H:%M (hora de Chile)")
                 out.setdefault(svc.id, []).append(
                     f"{SOURCE_NAME.get(sig.source, sig.source)} detecta una caída en la red de {svc.name} "
                     f"(AS{asn}) desde las {when}.")

@@ -13,6 +13,7 @@ x-app: &app
   env_file: .env
   environment:
     PULSO_ENV: produccion
+    TZ: America/Santiago   # solo los registros: la base y el motor guardan en UTC (sin horas repetidas)
     PULSO_DATABASE_URL: postgresql+psycopg://pulso:${POSTGRES_PASSWORD}@db:5432/pulso
     PULSO_COOKIE_SECURE: "true"
     PULSO_SIMULACRO_HOST: ""
@@ -59,6 +60,7 @@ services:
     command: ["python", "-m", "pulso.checker"]
     environment:
       PULSO_ENV: produccion
+      TZ: America/Santiago
       PULSO_CENTRAL_URL: http://web:8090
       PULSO_CHECKER_REGION: ${PULSO_REGION_LOCAL:-santiago}
       PULSO_SIMULACRO_HOST: ""

@@ -159,6 +159,19 @@ cd /c/Users/flevin/Documents/Pulso/deploy/sonda && docker compose -p pulso-sonda
 - Tras reiniciar `web`, el sitio da 502 durante unos 10 segundos.
 - El reloj del PC del usuario va unos 3 min adelantado; el del servidor está bien.
 
+### Política de hora (desde el 23-11-2026)
+
+- **Se guarda en UTC, se muestra en hora de Chile.** El sitio, el panel, la salud, las señales y los
+  registros de los contenedores (`TZ=America/Santiago`) usan hora chilena. El servidor también está
+  en `America/Santiago`.
+- **No guardar hora local:** en el cambio de horario de abril se repite una hora completa, y el motor
+  no podría ordenar las mediciones. La prueba `test_fechas_se_muestran_en_hora_de_chile` lo
+  documenta.
+- **La sincronización entre sondas no depende de la zona horaria:** cada medición viaja con su
+  antigüedad, medida con un cronómetro monotónico.
+- **La API pública** entrega fechas ISO 8601 con zona horaria explícita (UTC), que cualquier
+  programa convierte sin ambigüedad.
+
 ### Cosas que ya se aprendieron (no repetir errores)
 
 - **Falsas alarmas reales corregidas:**

@@ -81,7 +81,8 @@ templates.env.globals.update(LABELS=LABELS, COUNTRY=COUNTRY, provider_name=provi
 def _fmt(dt: datetime | None) -> str:
     if not dt:
         return "—"
-    return aware(dt).strftime("%d-%m-%Y %H:%M UTC")
+    # Se guarda en UTC (no se repite en el cambio de horario); se muestra en hora de Chile.
+    return aware(dt).astimezone(CHILE).strftime("%d-%m-%Y %H:%M")
 
 
 def _ago(dt: datetime | None) -> str:

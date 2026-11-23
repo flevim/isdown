@@ -12,6 +12,7 @@ services:
     env_file: .env
     environment:
       PULSO_ENV: produccion
+      TZ: America/Santiago   # registros en hora de Chile; las mediciones viajan con su antigüedad
       PULSO_REPORT_IP_SALT: no-se-usa-en-la-sonda
       PULSO_SECRET_KEY: no-se-usa-en-la-sonda
       PULSO_SIMULACRO_HOST: ""

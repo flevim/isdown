@@ -639,3 +639,17 @@ def test_antiguedad_excesiva_se_rechaza(cf):
     viejo = {**resultado(khipu), "antiguedad_ms": 20 * 60 * 1000}
     r = post(cf, "/api/interno/v2/resultados", lote([viejo])).json()
     assert r["rechazados"] == 1 and r["motivos"] == {"antiguo": 1}
+
+
+def test_fechas_se_muestran_en_hora_de_chile():
+    """Se guarda en UTC; se muestra en hora de Chile (también en el día del cambio de horario)."""
+    from datetime import datetime, timezone
+
+    from pulso.web.app import _fmt
+    assert _fmt(datetime(2026, 11, 23, 20, 0, tzinfo=timezone.utc)) == "23-11-2026 17:00"   # verano: UTC−3
+    assert _fmt(datetime(2026, 7, 15, 20, 0, tzinfo=timezone.utc)) == "15-07-2026 16:00"    # invierno: UTC−4
+    # Noche del cambio de horario (abril): dos instantes UTC distintos que en Chile se leen igual.
+    # Por eso el motor compara en UTC y solo la pantalla usa hora de Chile.
+    a = datetime(2026, 4, 5, 2, 30, tzinfo=timezone.utc)
+    b = datetime(2026, 4, 5, 3, 30, tzinfo=timezone.utc)
+    assert a < b and _fmt(a) == _fmt(b) == "04-04-2026 23:30"

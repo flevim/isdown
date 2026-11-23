@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import time
 from datetime import datetime, timedelta
+from zoneinfo import ZoneInfo
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -17,6 +18,7 @@ from .config import get_settings
 from .db import aware, session_scope, utcnow
 from .models import Region, SchedulerRun
 
+CHILE = ZoneInfo("America/Santiago")
 SONDAS_MAX_SILENCIO = timedelta(minutes=8)
 MOTOR_MAX_SILENCIO = timedelta(minutes=3)
 _cache: dict = {"t": -1e9, "v": None}
@@ -31,7 +33,8 @@ def revisar(s: Session, now: datetime | None = None) -> dict:
     ultimo_motor = aware(run.last_run_at) if run and run.last_run_at else None
     problemas = []
     if not vivas:
-        problemas.append("ninguna sonda reporta" + (f" desde las {ultima_sonda:%H:%M} UTC" if ultima_sonda else ""))
+        problemas.append("ninguna sonda reporta" + (f" desde las {ultima_sonda.astimezone(CHILE):%H:%M} (hora de Chile)"
+                                                    if ultima_sonda else ""))
     if ultimo_motor is None or now - ultimo_motor > MOTOR_MAX_SILENCIO:
         problemas.append("el cálculo de estados está detenido")
     return {"ok": not problemas, "sondas_activas": vivas, "ultima_sonda": ultima_sonda,
