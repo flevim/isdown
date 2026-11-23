@@ -1,0 +1,23 @@
+{% extends "base.html" %}
+{% block title %}Pedir una corrección | isdown{% endblock %}
+{% block content %}
+<div class="prose">
+  <h1>Pedir una corrección</h1>
+  {% if inc %}<p><a href="/incidentes/{{ inc.id }}">Volver al incidente de {{ svc.name }}</a></p>
+  {% elif svc %}<p><a href="/s/{{ svc.slug }}">Volver a {{ svc.name }}</a></p>{% endif %}
+  {% if enviado %}
+  <p role="status">Recibimos tu corrección. Gracias por ayudarnos a mejorar los datos.</p>
+  {% else %}
+  {% if error %}<p class="form-error" role="alert">{{ error }}</p>{% endif %}
+  <form class="form" action="{{ url }}" method="post">
+    <div>
+      <label for="correction-text">¿Qué dato deberíamos corregir?</label>
+      <textarea id="correction-text" name="texto" class="correction-text" rows="5" maxlength="400" required aria-describedby="correction-help"></textarea>
+      <p class="meta" id="correction-help">Incluye el servicio y la hora si los conoces. El equipo revisa tu mensaje en privado. Evita datos personales.</p>
+    </div>
+    <input type="text" class="hp" name="sitio_web" tabindex="-1" autocomplete="off" aria-hidden="true">
+    <div><button class="btn btn--primary" type="submit">Enviar corrección</button></div>
+  </form>
+  {% endif %}
+</div>
+{% endblock %}

@@ -1,0 +1,37 @@
+{% extends "base.html" %}
+{% from "_timeline.html" import timeline %}
+{% block title %}Incidente de {{ nombre }} | isdown{% endblock %}
+{% block og_title %}Incidente de {{ nombre }}{% endblock %}
+{% block og_image %}{{ PUBLIC_URL }}/og/incidentes/{{ inc.id }}.png{% if inc.ended_at %}?c={{ inc.ended_at.timestamp()|int }}{% endif %}{% endblock %}
+{% block description %}{{ inc.summary or 'Evidencia, duración y actualizaciones del incidente.' }}{% endblock %}
+{% block content %}
+<header class="pago-cabecera">
+  <p class="crumb"><a href="/incidentes">Incidentes</a> · <a href="/s/{{ svc.slug }}">{{ nombre }}</a></p>
+  <h1 class="headline">Incidente de {{ nombre }}</h1>
+  <p class="lead">{{ inc.summary }}</p>
+  {% if source %}<p class="meta">Alcance: pagos · <a href="{{ source.url }}" rel="noopener">Fuente oficial de {{ source.fuente }}</a></p>
+  {% elif inc.alert_source == 'oficial' and official_url(svc.statuspage) %}<p class="meta"><a href="{{ official_url(svc.statuspage) }}" rel="noopener">Fuente oficial del servicio</a></p>{% endif %}
+</header>
+<section class="panel" aria-labelledby="tiempos">
+  <h2 id="tiempos">Tiempos del incidente</h2>
+  <dl class="pago-funciones">
+    <div><dt>Inicio detectado (Chile)</dt><dd>{{ inc.started_at|hora_cl }}</dd></div>
+    {% set vuelta = recuperacion_incidente(inc) %}
+    {% if vuelta %}<div><dt>Recuperación observada (Chile)</dt><dd>{{ vuelta|hora_cl }}</dd></div>{% endif %}
+    {% if inc.ended_at %}
+    <div><dt>Duración observada</dt><dd>{{ duracion_incidente(inc) }}</dd></div>
+    <div><dt>Cierre confirmado (Chile)</dt><dd>{{ inc.ended_at|hora_cl }}</dd></div>
+    {% else %}<div><dt>Estado del seguimiento</dt><dd>{{ 'Verificando recuperación' if vuelta else 'En curso' }}</dd></div>{% endif %}
+  </dl>
+  <div class="refresh">
+    <button type="button" class="btn" data-compartir data-titulo="Incidente de {{ nombre }}" hidden>Compartir incidente</button>
+    <a class="btn btn--quiet" href="/corregir?incidente={{ inc.id }}">Pedir una corrección</a>
+  </div>
+</section>
+{% if inc.timeline %}
+<section class="panel" aria-labelledby="hitos">
+  <h2 id="hitos">Línea de tiempo</h2>
+  {{ timeline(inc) }}
+</section>
+{% endif %}
+{% endblock %}

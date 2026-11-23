@@ -2,7 +2,7 @@
 {% from "_state.html" import state_text %}
 {% from "_mapa_cl.html" import mapa_cl %}
 {% set malos = counts.caido + counts.problemas %}
-{% set estado_global = 'caido' if counts.caido else ('problemas' if counts.problemas else 'operativo') %}
+{% set estado_global = 'caido' if counts.caido else ('problemas' if counts.problemas or pagos_afectados else 'operativo') %}
 {% block title %}{% if malos %}({{ malos }}) {% endif %}¿Está caído? Estado de servicios en tiempo real | isdown{% endblock %}
 {% block content %}
 <section class="sign sign--ahora sign--{{ estado_global }}">
@@ -10,6 +10,10 @@
     <p class="kicker"><span class="live-dot" aria-hidden="true"></span>En vivo · {{ hora }} · ¿Está caído?</p>
     <h1 class="headline">{{ titular }}</h1>
     <p class="lead">{{ bajada }}</p>
+    {% if pago_titular %}
+    {% set aviso = pago_titular.aviso_principal %}
+    <p class="meta">{% if aviso %}{{ aviso.alcance }} · {% endif %}<a href="{{ aviso.url if aviso else pago_titular.url }}" rel="noopener">Fuente oficial de {{ pago_titular.fuente }}</a> · Leída {{ pago_titular.consultada|hora_cl }} (Chile)</p>
+    {% endif %}
     <form class="search search--simple" action="/servicios" method="get" role="search">
       <label for="q" class="visually-hidden">Buscar servicio</label>
       <input id="q" name="q" type="search" placeholder="Busca un servicio: WhatsApp, BancoEstado, SII…" autocomplete="off">
@@ -21,11 +25,27 @@
       <div class="stat stat--down{{ ' stat--cero' if not counts.caido }}"><dt>Caídos</dt><dd>{{ counts.caido }}</dd></div>
     </dl>
     <div class="refresh">
-      <p class="meta">{{ regions|length }} {{ 'ubicación' if regions|length == 1 else 'ubicaciones' }} midiendo · <span data-actualizado>se actualiza solo cada minuto</span></p>
+      <p class="meta">{{ regions|length }} {{ 'ubicación' if regions|length == 1 else 'ubicaciones' }} midiendo{% if counts.desconocido %} · {{ counts.desconocido }} sin verificar{% endif %} · <span data-actualizado>se actualiza solo cada minuto</span></p>
       <a href="" class="btn btn--quiet" data-actualizar>Actualizar</a>
+      <a href="#directorio" class="btn btn--quiet">Ir al directorio</a>
     </div>
   </div>
 </section>
+
+<aside class="pagos-portada" aria-labelledby="h-pagos-chile">
+  <div>
+    <h2 id="h-pagos-chile">Estado de pagos en Chile</h2>
+    {% if pagos_afectados %}
+      {% for ficha in pagos_afectados %}
+      {% set aviso = ficha.aviso_principal %}
+      <p><a class="pago-veredicto pago-veredicto--{{ ficha.tono }}" href="/s/{{ ficha.slug }}{% if aviso %}#aviso-{{ aviso.id }}{% endif %}">{{ ficha.titular }}</a></p>
+      <p class="meta">{{ aviso.alcance if aviso else 'Componente supervisado' }} · Fuente oficial de {{ ficha.fuente }} · Leída {{ ficha.consultada|hora_cl }} (Chile)</p>
+      {% endfor %}
+    {% else %}<p class="meta">Webpay Plus, Mercado Pago y Khipu. Revisa qué parte del pago está afectada.</p>{% endif %}
+    {% if fuentes_pagos_sin_datos %}<p class="meta">Fuentes de pagos sin lectura reciente: {{ fuentes_pagos_sin_datos }}.</p>{% endif %}
+  </div>
+  <a class="btn" href="/pagos/chile">Ver estado de pagos</a>
+</aside>
 
 <section aria-labelledby="h-fallando">
   <h2 id="h-fallando" class="label">Fallando ahora</h2>
@@ -81,16 +101,9 @@
   </section>
 </div>
 
-<section class="all" aria-labelledby="h-todos">
-  <h2 id="h-todos" class="label">Todos los servicios ({{ total }})</h2>
-  <div class="all__tools">
-    <label for="pais-lista" class="meta">País</label>
-    <select id="pais-lista" data-filtro-pais>
-      <option value="">Todos</option>
-      {% for code, name in COUNTRY.items() if code != 'global' %}<option value="{{ code }}">{{ name }}</option>{% endfor %}
-    </select>
-    <nav class="all__cats meta" aria-label="Categorías">{% for cat, rows in cats %}<a href="#{{ cat|slug_id }}">{{ cat }}</a>{{ ' · ' if not loop.last }}{% endfor %}</nav>
-  </div>
+<section class="all" id="directorio" aria-labelledby="h-todos">
+  <h2 id="h-todos" class="label">Todos los servicios (<span data-directorio-total aria-live="polite">{{ total }}</span>)</h2>
+  {% set filtro_directorio = true %}
   {% include "_board.html" %}
 </section>
 {% endblock %}

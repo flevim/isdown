@@ -48,7 +48,9 @@ services:
   scheduler:
     <<: *app
     command: ["python", "-m", "pulso.scheduler"]
-    volumes: ["./data:/app/data"]   # descarga mensual de la base DB-IP
+    volumes:
+      - ./data:/app/data   # descarga mensual de la base DB-IP
+      - ./respaldos-cifrados:/respaldos-cifrados:ro   # marca de la última copia externa (solo lectura)
     depends_on: [web]
 
   # Sonda en el mismo servidor (primera ubicación). Las demás van en otros países (deploy/sonda).
@@ -85,11 +87,18 @@ services:
     entrypoint: ["/bin/sh", "-c"]
     command:
       - |
+        set -o pipefail || exit 1
         while true; do
           f=/respaldos/pulso-$$(date +%Y%m%d).sql.gz
-          pg_dump -h db -U pulso pulso | gzip > "$$f.tmp" && mv "$$f.tmp" "$$f" && echo "respaldo: $$f"
-          find /respaldos -name 'pulso-*.sql.gz' -mtime +14 -delete
-          sleep 86400
+          if pg_dump -h db -U pulso pulso | gzip > "$$f.tmp" && mv "$$f.tmp" "$$f"; then
+            echo "respaldo: $$f"
+            find /respaldos -name 'pulso-*.sql.gz' -mtime +14 -delete
+            sleep 86400
+          else
+            rm -f "$$f.tmp"
+            echo "Falló el respaldo. Se reintentará en 5 minutos." >&2
+            sleep 300
+          fi
         done
     depends_on:
       db: {condition: service_healthy}

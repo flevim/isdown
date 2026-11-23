@@ -1,10 +1,29 @@
 {% extends "base.html" %}
-{% block title %}Textos de «Otro» | Panel de isdown{% endblock %}
+{% block title %}Reportes y correcciones | Panel de isdown{% endblock %}
 {% block content %}
 <div class="admin-head">
-  <h1>Textos de «Otro problema»</h1>
+  <h1>Reportes y correcciones</h1>
   <div class="admin-actions"><a class="btn" href="/admin">Volver al catálogo</a></div>
 </div>
+<section class="board" aria-labelledby="correcciones">
+  <h2 id="correcciones">Correcciones solicitadas</h2>
+  {% if corrections %}
+  <div class="table-wrap"><table>
+    <thead><tr><th scope="col">Cuándo</th><th scope="col">Contexto</th><th scope="col">Mensaje</th><th scope="col">Acción</th></tr></thead>
+    <tbody>
+    {% for correction, svc in corrections %}
+      <tr>
+        <td>{{ correction.ts|hora_cl }}</td>
+        <td>{% if correction.incident_id %}<a href="/incidentes/{{ correction.incident_id }}">Incidente de {{ svc.name if svc else 'isdown' }}</a>{% elif svc %}<a href="/s/{{ svc.slug }}">{{ svc.name }}</a>{% else %}General{% endif %}</td>
+        <td>{{ correction.text }}</td>
+        <td><form method="post" action="/admin/correcciones/{{ correction.id }}/borrar"><input type="hidden" name="csrf" value="{{ csrf }}"><button class="btn btn--quiet" type="submit">Borrar</button></form></td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table></div>
+  {% else %}<p class="meta">Aún no hay correcciones.</p>{% endif %}
+</section>
+<h2>Textos de «Otro problema»</h2>
 <p class="meta">Últimos 7 días. Solo se ven aquí, nunca en el sitio público. Los correos, teléfonos, RUT y enlaces ya llegan ocultos. Borrar un texto no borra el reporte (sigue contando para detectar problemas).</p>
 {% if rows %}
 <section class="board">

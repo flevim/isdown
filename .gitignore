@@ -13,3 +13,7 @@ deploy/sonda/.env
 .hallmark/render/
 .hallmark/respaldo/
 .hallmark/salt
+deploy/central/respaldos-cifrados/
+*.cms
+*.pem
+.e2e.db

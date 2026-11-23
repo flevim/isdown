@@ -1,22 +1,61 @@
 {% from "_state.html" import state_text %}
-{% for cat, rows in cats %}
-<section class="board" id="{{ cat|slug_id }}" aria-labelledby="cat-{{ loop.index }}" data-board>
-  <h2 id="cat-{{ loop.index }}">{{ cat }}</h2>
-  <div class="table-wrap">
-  <table>
-    <thead><tr><th scope="col">Servicio</th><th scope="col" class="col-country">País</th><th scope="col" class="num col-reports">Reportes</th><th scope="col" class="state col-state">Estado</th></tr></thead>
-    <tbody>
-    {% for svc, st in rows %}
-      {% set state = st.state if st else 'desconocido' %}
-      <tr class="row-{{ state }}" data-slug="{{ svc.slug }}" data-pais="{{ svc.country }}">
-        <td><a href="/s/{{ svc.slug }}">{{ svc.name }}</a></td>
-        <td class="country col-country">{{ COUNTRY.get(svc.country, svc.country) }}</td>
-        <td class="num">{% if st and st.reports_recent %}{{ st.reports_recent }}{% endif %}</td>
-        <td class="state">{{ state_text(state) }}</td>
-      </tr>
-    {% endfor %}
-    </tbody>
-  </table>
+{% macro filas(servicios) %}
+  {% for svc, st in servicios %}
+  {% set estado = st.state if st else 'desconocido' %}
+  <li class="directorio__servicio row-{{ estado }}" data-slug="{{ svc.slug }}" data-pais="{{ svc.country }}">
+    <div class="directorio__identidad">
+      <a href="/s/{{ svc.slug }}">{{ svc.name }}</a>
+      <span class="meta">{{ COUNTRY.get(svc.country, svc.country) }}{% if st and st.reports_recent %} · {{ st.reports_recent }} {{ 'reporte' if st.reports_recent == 1 else 'reportes' }}{% endif %}</span>
+    </div>
+    {{ state_text(estado) }}
+  </li>
+  {% endfor %}
+{% endmacro %}
+{% if cats %}
+{% set limite = total if q else 4 %}
+{% set etiqueta = 'h3' if filtro_directorio else 'h2' %}
+<div class="directorio" data-directorio data-vista-previa="{{ limite }}">
+  <div class="directorio__controles">
+    {% if filtro_directorio %}
+    <div class="directorio__pais">
+      <label for="pais-lista" class="meta">País</label>
+      <select id="pais-lista" data-filtro-pais>
+        <option value="">Todos los países</option>
+        {% for code, name in COUNTRY.items() if code != 'global' %}<option value="{{ code }}">{{ name }}</option>{% endfor %}
+      </select>
+    </div>
+    {% endif %}
+    <details class="directorio__indice" data-directorio-indice>
+      <summary class="btn">Ir a una categoría</summary>
+      <nav aria-label="Categorías del directorio">
+        {% for cat, rows in cats %}<a href="#{{ cat|slug_id }}" data-directorio-atajo>{{ cat }}</a>{% endfor %}
+      </nav>
+    </details>
+    <button type="button" class="btn btn--quiet" aria-controls="directorio-servicios" data-directorio-expandir hidden>Expandir categorías</button>
   </div>
-</section>
-{% endfor %}
+  <div class="directorio__rejilla" id="directorio-servicios">
+  {% for cat, rows in cats %}
+  {% set categoria = cat|slug_id %}
+  <section class="directorio__caja" id="{{ categoria }}" aria-labelledby="titulo-{{ categoria }}" data-board>
+    <header class="directorio__titulo">
+      <{{ etiqueta }} id="titulo-{{ categoria }}">{{ cat }}</{{ etiqueta }}>
+      <span class="meta" data-directorio-cuenta>{{ rows|length }} {{ 'servicio' if rows|length == 1 else 'servicios' }}</span>
+    </header>
+    <ul class="directorio__lista" role="list" data-directorio-resumen>{{ filas(rows[:limite]) }}</ul>
+    {% if rows|length > limite %}
+    {% set extras = rows|length - limite %}
+    <details class="directorio__mas" data-directorio-mas>
+      <summary>
+        <span data-directorio-ver>Ver {{ extras }} más</span>
+        <span class="directorio__menos">Ver menos</span>
+        <span class="visually-hidden"> en {{ cat }}</span>
+      </summary>
+      <ul class="directorio__lista" role="list" data-directorio-resto>{{ filas(rows[limite:]) }}</ul>
+    </details>
+    {% endif %}
+  </section>
+  {% endfor %}
+  </div>
+  <p class="meta" data-directorio-vacio hidden>No hay servicios para el país seleccionado.</p>
+</div>
+{% endif %}

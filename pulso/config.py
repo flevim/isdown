@@ -3,6 +3,7 @@ from __future__ import annotations
 
 from functools import lru_cache
 
+from pydantic import Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -29,6 +30,22 @@ class Settings(BaseSettings):
     # más lenta (la de Google gratuita revisa cada 120 s).
     region_alive_minutes: int = 6
     incident_close_minutes: int = 5
+    incident_alert_minutes: int = Field(default=5, ge=1, le=60)
+    # Red de cada sonda ({"santiago":"vultr","santiago-hogar":"hogar","cloudflare":"cloudflare"}).
+    # El consenso cuenta redes distintas, no nombres: dos sondas en la misma red valen una.
+    alert_probe_networks: dict[str, str] = Field(default_factory=dict)
+
+    # Sondas con el protocolo v2 (docs/fase1-confiabilidad.md). Cada una tiene su propio secreto.
+    probe_secrets: dict[str, str] = Field(default_factory=dict)        # {"cloudflare": "<secreto>"}
+    probe_modes: dict[str, str] = Field(default_factory=dict)          # consenso | observacion | desactivada
+    probe_scopes: dict[str, list[str]] = Field(default_factory=dict)   # slugs que mide cada sonda v2
+    probe_batch: dict[str, int] = Field(default_factory=dict)          # servicios por fragmento (def. 8)
+    probe_max_age_seconds: int = Field(default=180, ge=30, le=900)     # antigüedad máxima de una medición
+    probe_max_skew_seconds: int = Field(default=300, ge=30, le=900)    # desfase máximo de la firma
+    # Nombres aceptados con el protocolo antiguo (vacío = cualquiera, como antes).
+    probe_legacy_regions: list[str] = Field(default_factory=list)
+    # Marca que deja el PC tras descargar un respaldo cifrado (vacío = no se revisa).
+    backup_marker_path: str = ""
     report_window_minutes: int = 15
     report_min_spike: int = 5
 
@@ -51,9 +68,10 @@ class Settings(BaseSettings):
     geo_source: str = "ninguna"  # ninguna | dbip | cloudflare
     geoip_db_path: str = "data/dbip-city-lite.mmdb"
 
-    # Avisos al operador por Telegram (opcional)
+    # Avisos al operador y suscripciones individuales por Telegram (opcionales)
     telegram_bot_token: str = ""
     telegram_chat_id: str = ""
+    telegram_bot_username: str = ""
     contact_email: str = ""  # aparece en la página de términos
 
     # Simulacro: host interno que la sonda puede revisar aunque sea privado (solo pruebas)

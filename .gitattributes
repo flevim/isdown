@@ -1,0 +1,8 @@
+# Los scripts y la configuración que corren en Linux deben tener finales de línea LF.
+*.sh text eol=lf
+*.yml text eol=lf
+*.yaml text eol=lf
+Caddyfile text eol=lf
+Dockerfile text eol=lf
+*.toml text eol=lf
+env.ejemplo text eol=lf

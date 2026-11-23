@@ -1,9 +1,12 @@
-# Pulso
+# isdown
 
 Página pública que responde **"¿Está caído X?"** para bancos, apps, gobierno, telecomunicaciones y
 proveedores de internet de Chile, Latinoamérica y el mundo. Además de la respuesta, explica el
 **por qué**: si varios servicios que dependen del mismo proveedor (Cloudflare, AWS…) fallan a la
 vez, lo muestra como posible causa común.
+
+El sitio está publicado en [isdown.duckdns.org](https://isdown.duckdns.org). El paquete de Python
+se llama `pulso` y la configuración usa el prefijo `PULSO_`.
 
 ## Cómo decide el estado
 
@@ -37,8 +40,9 @@ docker compose up -d --build
 Sitio: http://localhost:8090 · API pública: http://localhost:8090/api/estado · Documentación de la
 API: http://localhost:8090/api/docs
 
-El docker-compose levanta dos sondas locales (`local-a`, `local-b`) solo para probar. En producción
-se instala una sonda por país: [docs/despliegue.md](docs/despliegue.md).
+El Compose local levanta dos sondas de prueba (`local-a`, `local-b`). El servidor publicado usa
+`deploy/central` y las sondas remotas usan `deploy/sonda`. La configuración actual está descrita en
+el [traspaso](docs/TRASPASO.md).
 
 ## Pruebas
 
@@ -49,8 +53,8 @@ python -m venv .venv && .venv/Scripts/pip install -r requirements-dev.txt   # Wi
 
 ## Catálogo y panel de administración
 
-343 servicios de Chile, Argentina, México, Perú, Colombia, Brasil y globales, en
-[catalog/](catalog/) (`servicios.toml` y `servicios_ampliado.toml`).
+407 servicios de Chile, Argentina, México, Perú, Colombia, Brasil y globales, definidos en los
+archivos TOML de [catalog/](catalog/).
 
 Para editar sin tocar archivos, active el panel en `/admin`:
 
@@ -71,8 +75,7 @@ prioridad** sobre los archivos TOML; los servicios nuevos llegan a las sondas en
 
 ## Publicar y probar las alertas
 
-- **Guía paso a paso para publicar con costo cero:** [docs/publicar.md](docs/publicar.md)
-  (Oracle Cloud, Google Cloud, DuckDNS, Telegram, UptimeRobot).
+- [Actualizar el sitio publicado](docs/TRASPASO.md#cómo-publicar-un-cambio).
 - **Simulacro de caída real** (en tu computador, unos 12 a 15 minutos):
 
 ```bash
@@ -85,8 +88,8 @@ docker compose exec web python -m pulso.simulacro --completo
 
 ## Documentación
 
+- [Traspaso y pendientes](docs/TRASPASO.md)
 - [Arquitectura](docs/arquitectura.md)
-- [Despliegue y costos](docs/despliegue.md)
-- [Publicar con costo cero](docs/publicar.md)
+- [Guía original de publicación](docs/publicar.md)
 - [Fuentes de datos y licencias](docs/fuentes.md)
 - [Estado: terminado, pendiente y resultados](docs/estado.md)

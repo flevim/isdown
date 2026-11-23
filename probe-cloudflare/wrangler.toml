@@ -1,0 +1,17 @@
+# Sonda de isdown en Cloudflare Workers Free. Ver docs/fase1-confiabilidad.md.
+# Presupuesto: 1 cron por minuto = 1.440 invocaciones/día (límite Free: 100.000).
+# NO activar Workers Paid ni productos facturables (KV, D1, R2, Logpush, Analytics Engine).
+name = "isdown-sonda"
+main = "src/index.ts"
+compatibility_date = "2025-09-01"
+workers_dev = false   # sin URL pública: solo se ejecuta por cron
+
+[triggers]
+crons = ["* * * * *"]   # rollback: crons = [] y `npx wrangler deploy`
+
+[vars]
+ISDOWN_CENTRAL = "https://isdown.duckdns.org"
+ISDOWN_PROBE = "cloudflare"
+ISDOWN_FRAGMENTO = "0"
+
+# Secreto (no va aquí): npx wrangler secret put ISDOWN_PROBE_SECRET

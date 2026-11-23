@@ -4,7 +4,7 @@ from contextlib import contextmanager
 from datetime import datetime, timezone
 from typing import Iterator
 
-from sqlalchemy import create_engine
+from sqlalchemy import create_engine, text
 from sqlalchemy.engine import Engine
 from sqlalchemy.orm import DeclarativeBase, Session, sessionmaker
 
@@ -53,7 +53,10 @@ def get_engine() -> Engine:
 def create_all() -> None:
     from . import models  # noqa: F401
 
-    Base.metadata.create_all(get_engine())
+    with get_engine().begin() as conn:
+        if conn.dialect.name == "postgresql":
+            conn.execute(text("SELECT pg_advisory_xact_lock(7943280)"))
+        Base.metadata.create_all(conn)
     ensure_columns()
 
 
@@ -62,7 +65,7 @@ def ensure_columns() -> list[str]:
 
     Solo agrega, nunca borra ni cambia tipos. Para cambios mayores, usar Alembic (pendiente).
     """
-    from sqlalchemy import inspect, text
+    from sqlalchemy import inspect
 
     eng = get_engine()
     insp = inspect(eng)

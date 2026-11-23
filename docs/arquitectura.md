@@ -36,12 +36,14 @@ Cloudflare y AWS casi siempre tienen alguno activo.
 **Causa común**: un proveedor es causa probable si su página oficial declara una falla mayor, si él
 mismo está con problemas, o si fallan ≥ 3 servicios que dependen de él (y ≥ 30 % de ellos).
 
-**Incidentes**: se abren al pasar a "con problemas" o "caído" y se cierran tras 5 minutos sanos.
-Guardan una línea de tiempo.
+**Incidentes**: se abren al pasar a «Con problemas» o «Caído». El enlace `/incidentes/{id}` conserva los hitos, el inicio detectado, la recuperación observada y el cierre tras verificar que se mantuvo estable. La duración observada excluye la espera de cierre.
+
+**Telegram**: el operador y quienes siguen un servicio reciben un aviso cuando el fallo persiste durante cinco minutos con nuevas mediciones de dos redes, o cuando una fuente oficial reciente declara una falla mayor o crítica. En las pasarelas de pagos, una interrupción mayor del componente de producción vigilado se registra con alcance «Pagos». Cada chat recibe el cierre solamente si se registró el envío de la apertura. Los mensajes de salud de isdown son independientes.
 
 ## Datos y privacidad
 
 - Revisiones crudas: 48 h. Agregados de 5 min: 90 días. Reportes: 30 días.
+- Las solicitudes de corrección quedan en el panel privado y tienen la misma retención que los reportes. No cuentan como señal de caída.
 - Reportes: no se guarda la IP, solo `sha256(sal + fecha + IP)`, que cambia cada día. Sin cookies.
   Límites: 1 reporte por servicio cada 10 min y 10 por hora por conexión. Solo se aceptan desde el
   propio sitio (cabecera `Origin`) y hay un campo trampa para robots.
@@ -56,3 +58,8 @@ Guardan una línea de tiempo.
   distintos países sin acceso a la base de datos.
 - **Reutilizado de Vigía**: la protección SSRF de la sonda, la idea de vigilancia de salud con
   alertas que se abren y cierran solas, el uso de RDAP/ASN y la estructura del proyecto.
+
+## Sondas y confiabilidad (fase 1)
+
+Consenso por redes, modos de sonda, sondas sospechosas, protocolo v2 firmado para la sonda de
+Cloudflare Workers, salud detallada y respaldo cifrado: ver [fase1-confiabilidad.md](fase1-confiabilidad.md).

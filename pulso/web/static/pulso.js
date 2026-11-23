@@ -173,21 +173,97 @@
         .catch(function () { msg.textContent = "No pudimos registrar el reporte. Intenta de nuevo."; buttons.forEach(function (b) { b.disabled = false; }); });
     });
   }
-  // ---------- Filtro por país de la lista completa (en la portada): oculta filas y categorías vacías.
-  var filtro = document.querySelector("[data-filtro-pais]");
-  if (filtro) {
-    filtro.addEventListener("change", function () {
-      var p = filtro.value;
-      document.querySelectorAll("[data-board]").forEach(function (sec) {
-        var visibles = 0;
-        sec.querySelectorAll("tr[data-pais]").forEach(function (tr) {
-          var ok = !p || tr.getAttribute("data-pais") === p || tr.getAttribute("data-pais") === "global";
-          tr.hidden = !ok;
-          if (ok) visibles++;
+  // ---------- Directorio por categorías. La vista previa siempre muestra los primeros resultados del filtro.
+  var directorio = document.querySelector("[data-directorio]");
+  if (directorio) {
+    var filtro = directorio.querySelector("[data-filtro-pais]");
+    var indice = directorio.querySelector("[data-directorio-indice]");
+    var expandir = directorio.querySelector("[data-directorio-expandir]");
+    var total = document.querySelector("[data-directorio-total]");
+    var vacio = directorio.querySelector("[data-directorio-vacio]");
+    var limite = Number(directorio.getAttribute("data-vista-previa"));
+    var cajas = Array.from(directorio.querySelectorAll("[data-board]")).map(function (caja) {
+      return {
+        caja: caja,
+        filas: Array.from(caja.querySelectorAll("[data-pais]")),
+        resumen: caja.querySelector("[data-directorio-resumen]"),
+        mas: caja.querySelector("[data-directorio-mas]"),
+        resto: caja.querySelector("[data-directorio-resto]"),
+        cuenta: caja.querySelector("[data-directorio-cuenta]")
+      };
+    });
+    var atajos = Array.from(indice.querySelectorAll("[data-directorio-atajo]"));
+
+    function extensionesVisibles() {
+      return Array.from(directorio.querySelectorAll("[data-directorio-mas]:not([hidden])"));
+    }
+
+    function rotularExpansion() {
+      var extensiones = extensionesVisibles();
+      expandir.hidden = !extensiones.length;
+      expandir.textContent = extensiones.every(function (item) { return item.open; })
+        ? "Contraer categorías" : "Expandir categorías";
+    }
+
+    function filtrarDirectorio() {
+      var pais = filtro.value;
+      var resultados = 0;
+      cajas.forEach(function (grupo, i) {
+        var encontrados = 0;
+        grupo.filas.forEach(function (fila) {
+          var origen = fila.getAttribute("data-pais");
+          fila.hidden = !!pais && origen !== pais && origen !== "global";
+          if (!fila.hidden) {
+            var lista = encontrados < limite ? grupo.resumen : grupo.resto;
+            lista.appendChild(fila);
+            encontrados++;
+          }
         });
-        sec.hidden = visibles === 0;
+        grupo.caja.hidden = !encontrados;
+        atajos[i].hidden = !encontrados;
+        grupo.cuenta.textContent = encontrados + (encontrados === 1 ? " servicio" : " servicios");
+        if (grupo.mas) {
+          var extras = Math.max(0, encontrados - limite);
+          grupo.mas.hidden = !extras;
+          grupo.mas.querySelector("[data-directorio-ver]").textContent = "Ver " + extras + " más";
+        }
+        resultados += encontrados;
+      });
+      total.textContent = resultados;
+      vacio.hidden = !!resultados;
+      indice.hidden = !resultados;
+      rotularExpansion();
+    }
+
+    function abrirCategoria(fragmento) {
+      var caja = document.getElementById(fragmento.slice(1));
+      if (!caja || !directorio.contains(caja) || caja.hidden) return;
+      var mas = caja.querySelector("[data-directorio-mas]");
+      if (mas && !mas.hidden) mas.open = true;
+    }
+
+    expandir.addEventListener("click", function () {
+      var extensiones = extensionesVisibles();
+      var abrir = extensiones.some(function (item) { return !item.open; });
+      extensiones.forEach(function (item) { item.open = abrir; });
+      rotularExpansion();
+    });
+    cajas.forEach(function (grupo) {
+      if (grupo.mas) grupo.mas.addEventListener("toggle", rotularExpansion);
+    });
+    atajos.forEach(function (atajo) {
+      atajo.addEventListener("click", function () {
+        abrirCategoria(atajo.hash);
+        indice.open = false;
       });
     });
+    if (filtro) {
+      filtro.addEventListener("change", filtrarDirectorio);
+      if (filtro.value) filtrarDirectorio();
+    }
+    window.addEventListener("hashchange", function () { abrirCategoria(location.hash); });
+    abrirCategoria(location.hash);
+    rotularExpansion();
   }
 
   // ---------- Mis servicios: se guardan solo en este navegador (localStorage), sin cuenta ni cookies.
@@ -243,14 +319,15 @@
   // ---------- Compartir: menú nativo del celular, o copiar el enlace.
   var shareBtn = document.querySelector("[data-compartir]");
   if (shareBtn) {
-    shareBtn.hidden = false;
+    var shareLabel = shareBtn.textContent;
+    shareBtn.hidden = !navigator.share && !navigator.clipboard;
     shareBtn.addEventListener("click", function () {
       var data = { title: shareBtn.getAttribute("data-titulo"), url: location.href.split("#")[0] };
       if (navigator.share) { navigator.share(data).catch(function () {}); return; }
       if (navigator.clipboard) {
         navigator.clipboard.writeText(data.url).then(function () {
           shareBtn.textContent = "Enlace copiado";
-          setTimeout(function () { shareBtn.textContent = "Compartir"; }, 2500);
+          setTimeout(function () { shareBtn.textContent = shareLabel; }, 2500);
         });
       }
     });

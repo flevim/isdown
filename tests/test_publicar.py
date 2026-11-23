@@ -52,7 +52,7 @@ def _svc(s, slug="banco"):
     return svc
 
 
-def test_incidente_genera_eventos_para_avisar():
+def test_dos_sondas_abren_incidente_sin_notificar_de_inmediato():
     with session_scope() as s:
         s.add(Region(name="santiago", last_seen_at=utcnow()))
         s.add(Region(name="saopaulo", last_seen_at=utcnow()))
@@ -62,10 +62,9 @@ def test_incidente_genera_eventos_para_avisar():
                 s.add(Check(service_id=svc.id, region=reg, ts=utcnow() - timedelta(seconds=60 * i + 5),
                             kind="http_5xx", status_code=503))
         res = status.run(s)
-    ev = res["eventos"]
-    assert ev and ev[0]["tipo"] == "abierto" and ev[0]["estado"] == "caido"
-    texto = avisos.formatear(ev, "https://pulso.example")
-    assert "Banco: Caído" in texto and "https://pulso.example/s/banco" in texto
+        inc = s.query(Incident).one()
+        assert res["incidentes_abiertos"] == 1 and inc.peak_state == "caido"
+        assert inc.alert_ready_at is None
 
 
 def test_sin_datos_no_cierra_el_incidente():
@@ -79,7 +78,8 @@ def test_sin_datos_no_cierra_el_incidente():
 
 def test_avisos_sin_configuracion_no_envian(monkeypatch):
     monkeypatch.setattr(httpx, "post", lambda *a, **k: (_ for _ in ()).throw(AssertionError("no debía enviar")))
-    assert avisos.avisar_eventos([{"tipo": "cerrado", "servicio": "X", "slug": "x", "estado": "operativo"}]) is False
+    assert not avisos.enviar("hola")
+    assert avisos.task_telegram() == {"avisos": 0}
 
 
 def test_avisos_con_configuracion_envian(monkeypatch):

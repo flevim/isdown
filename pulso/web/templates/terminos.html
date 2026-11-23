@@ -17,10 +17,12 @@
   <li><strong>Reportes:</strong> el servicio, el tipo de problema, la hora y una ubicación aproximada (país, región y ciudad) calculada en el momento a partir de la conexión. <strong>No guardamos tu dirección IP</strong>: solo una huella que cambia cada día, para evitar reportes repetidos.</li>
   <li><strong>Sin cookies ni rastreadores</strong> en el sitio público. El panel de administración usa una cookie de sesión solo para su operador.</li>
   <li><strong>Mediciones:</strong> las respuestas de los sitios a nuestras sondas, que se borran a las 48 horas; los promedios se guardan 90 días y los reportes 30 días.</li>
+  <li><strong>Correcciones:</strong> guardamos el mensaje en privado hasta 30 días, con el servicio o incidente asociado y la misma huella temporal que usamos en los reportes.</li>
+  <li><strong>Telegram:</strong> al seguir un servicio guardamos el identificador del chat y los servicios elegidos. Usa <code>/mis_servicios</code> para gestionarlos o <code>/parar</code> para cancelar todos los avisos.</li>
 </ul>
 
 <h2>Correcciones</h2>
-<p>Si representas a una empresa o institución y crees que un dato es incorrecto, escríbenos{% if contact_email %} a <a href="mailto:{{ contact_email }}">{{ contact_email }}</a>{% endif %} con el servicio, la hora y lo que observaste. Revisamos cada solicitud.</p>
+<p><a href="/corregir">Pide una corrección</a> con el servicio, la hora y lo que observaste. Revisamos los mensajes en privado.</p>
 
 <h2>Fuentes</h2>
 <ul>
@@ -29,6 +31,6 @@
 </ul>
 
 <h2>Contacto</h2>
-<p>{% if contact_email %}<a href="mailto:{{ contact_email }}">{{ contact_email }}</a>{% else %}Pronto publicaremos un correo de contacto.{% endif %}</p>
+<p>{% if contact_email %}<a href="mailto:{{ contact_email }}">{{ contact_email }}</a>{% else %}<a href="/corregir">Contacta al equipo mediante el formulario de correcciones</a>.{% endif %}</p>
 </div>
 {% endblock %}

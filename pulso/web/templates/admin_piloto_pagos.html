@@ -1,0 +1,66 @@
+{% extends "base.html" %}
+{% block title %}Piloto privado de Webpay Plus | Panel de isdown{% endblock %}
+{% set estados = {'anomalia': 'Alza de errores', 'esperado': 'Dentro de lo esperado',
+                  'sin_datos': 'Bloques incompletos', 'sin_historial': 'Historial insuficiente', 'pocos_intentos': 'Pocos intentos'} %}
+{% macro tasa(valor) -%}{{ '%.1f'|format(100 * valor)|replace('.', ',') ~ ' %' if valor is not none else '—' }}{%- endmacro %}
+{% block content %}
+<div class="admin-head">
+  <h1>Piloto privado de Webpay Plus</h1>
+  <div class="admin-actions"><a class="btn" href="/admin">Volver al panel</a></div>
+</div>
+<form class="form form--wide" method="get" action="/admin/piloto-pagos">
+  <div class="form-grid">
+    <div><label for="p-fin">Fin de la ventana (hora de Chile)</label><input id="p-fin" type="datetime-local" name="hasta" value="{{ hasta }}" required></div>
+    <div><label for="p-referencia">Fin de una ventana de referencia (opcional)</label><input id="p-referencia" type="datetime-local" name="comparar" value="{{ comparar }}"></div>
+  </div>
+  <div class="admin-actions"><button type="submit" class="btn">Comparar</button><a href="/admin/piloto-pagos" class="btn btn--quiet">Ver ventana reciente</a></div>
+</form>
+<p class="meta">Ventana de 15 minutos, de {{ inicio|hora_cl }} a {{ fin|hora_cl }}. La vista distingue errores técnicos, rechazos y operaciones pendientes.</p>
+
+{% for operacion in operaciones %}
+<section class="panel">
+  <h2>{{ operacion.nombre }}</h2>
+  <p><strong>{{ operacion.diagnostico }}</strong></p>
+  <p class="meta">{{ operacion.reportes }} conexiones con reportes de ese síntoma en Chile durante esta ventana.</p>
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th scope="col">Tienda</th><th scope="col">Integración</th><th scope="col">Intentos</th><th scope="col">Errores técnicos</th><th scope="col">Rechazos</th><th scope="col">Pendientes</th><th scope="col">Tasa habitual</th>{% if comparar %}<th scope="col">Referencia elegida</th>{% endif %}<th scope="col">Lectura</th></tr></thead>
+      <tbody>
+        {% for fila in operacion.tiendas %}
+        <tr>
+          <td>{{ fila.tienda }}</td><td>{{ fila.integracion }}</td>
+          <td>{{ fila.actual.intentos if fila.actual else '—' }}</td>
+          <td>{% if fila.actual %}{{ fila.actual.errores }} ({{ tasa(fila.actual.tasa) }}){% else %}—{% endif %}</td>
+          <td>{{ fila.actual.rechazos if fila.actual else '—' }}</td><td>{{ fila.actual.pendientes if fila.actual else '—' }}</td>
+          <td>{{ tasa(fila.normal) }} <span class="meta">· {{ fila.ventanas }} ventanas</span></td>
+          {% if comparar %}<td>{% if fila.referencia %}{{ fila.referencia.errores }}/{{ fila.referencia.intentos }} ({{ tasa(fila.referencia.tasa) }}){% else %}—{% endif %}</td>{% endif %}
+          <td>{{ estados[fila.estado] }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</section>
+{% else %}
+<p class="plate plate--calm">Inscribiremos las tiendas cuando se incorporen al piloto.</p>
+{% endfor %}
+
+<section class="panel">
+  <h2>Señales detectadas por isdown</h2>
+  {% if senales %}
+  <div class="table-wrap"><table>
+    <thead><tr><th scope="col">Primera detección</th><th scope="col">Fin de la ventana</th><th scope="col">Etapa</th><th scope="col">Lectura al detectarla</th></tr></thead>
+    <tbody>{% for s in senales %}<tr><td>{{ s.detected_at|fecha }}</td><td><a href="/admin/piloto-pagos?hasta={{ s.ended_at.isoformat()|urlencode }}{% if s.ended_at.tzinfo is none %}Z{% endif %}">{{ s.ended_at|fecha }}</a></td><td>{{ etapas[s.stage] }}</td><td>{{ s.diagnosis }} · {{ s.stores }} {{ 'tienda' if s.stores == 1 else 'tiendas' }}</td></tr>{% endfor %}</tbody>
+  </table></div>
+  {% else %}<p class="meta">Aún no hay señales guardadas.</p>{% endif %}
+</section>
+<section class="panel">
+  <h2>Avisos de producción de Transbank observados por isdown</h2>
+  {% if avisos %}
+  <div class="table-wrap"><table>
+    <thead><tr><th scope="col">Aviso</th><th scope="col">Publicación informada</th><th scope="col">Primera lectura de isdown</th></tr></thead>
+    <tbody>{% for aviso in avisos %}<tr><td><a href="{{ aviso.url }}">{{ aviso.title }}</a></td><td>{{ aviso.published_at|fecha }}</td><td>{{ aviso.first_seen_at|fecha }}</td></tr>{% endfor %}</tbody>
+  </table></div>
+  {% else %}<p class="meta">El registro comienza con el próximo aviso activo de producción que lea isdown.</p>{% endif %}
+</section>
+{% endblock %}

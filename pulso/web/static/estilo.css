@@ -270,10 +270,6 @@ polyline.lat { stroke: var(--color-ink); stroke-width: 2px; vector-effect: non-s
 .slow-line { margin-block: var(--space-sm) 0; max-width: 90ch; }
 /* full list on the home, below the live sections: a country filter and a jump line to each category */
 .all { margin-block-start: var(--space-xl); border-block-start: var(--rule-bar) solid var(--color-ink); }
-.all__tools { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-xs) var(--space-md); margin-block-end: var(--space-md); }
-.all__tools select { min-height: 40px; padding-inline: var(--space-sm); border: var(--rule-bar) solid var(--color-ink); background: var(--color-paper-3); color: var(--color-ink); border-radius: 0; }
-.all__cats { flex: 1 1 30rem; line-height: 1.9; }
-.all__cats a { color: var(--color-ink); }
 .board { scroll-margin-top: var(--space-lg); }
 /* «Otro problema»: a short optional text that only the admin panel reads */
 .otro { grid-column: 1 / -1; display: grid; gap: var(--space-xs); padding: var(--space-sm) 0; }
@@ -411,7 +407,7 @@ tr.row-caido td:first-child a { color: var(--color-down); }
 .fail-card, .card-list, .answer__report, .domino__root, .plate--calm { background: var(--color-paper); border-color: var(--color-rule); }
 .fail-card--caido { border-color: var(--color-down); }
 .answer__plate { border-color: var(--color-rule); background: var(--color-paper); }
-.search input, .search select, .slab-search input, .all__tools select, .otro textarea { border-color: var(--color-rule); background: var(--color-paper); }
+.search input, .search select, .slab-search input, .otro textarea { border-color: var(--color-rule); background: var(--color-paper); }
 .search input:hover, .slab-search input:hover { border-color: var(--color-muted); }
 .btn { border-color: var(--color-rule); }
 .btn:hover { border-color: var(--color-ink); }
@@ -497,7 +493,7 @@ html { background: var(--color-paper); }
 
 /* superficies: tarjetas y cajas un escalón más claras que el fondo */
 .fail-card, .card-list, .answer__report, .domino__root, .plate--calm, .suggest,
-.search input, .search select, .slab-search input, .all__tools select, .otro textarea { background: var(--surface-1); border-color: var(--color-rule); color: var(--color-ink); }
+.search input, .search select, .slab-search input, .otro textarea { background: var(--surface-1); border-color: var(--color-rule); color: var(--color-ink); }
 .search input:focus-visible, .slab-search input:focus-visible { border-color: var(--color-ink-2); outline-offset: -2px; }
 .suggest__item a { color: var(--color-ink); border-color: var(--color-rule); }
 .suggest__item[aria-selected="true"] a, .suggest__item a:hover { background: var(--surface-2); }
@@ -598,6 +594,78 @@ tr.row-caido td:first-child a { color: var(--color-down); }
 .answer__plate.row-problemas .plate-stats, .answer__plate.row-degradado .plate-stats { border-color: #12121233; }
 .answer__plate.row-caido .pb--none, .answer__plate.row-problemas .pb--none, .answer__plate.row-degradado .pb--none { background: #00000033; }
 @media (max-width: 30rem) { .plate-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+
+/* Estado de pagos en Chile */
+.thumbbar { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+.pagos-portada { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: var(--space-md); padding: var(--space-md) 0; border-block-end: 1px solid var(--color-rule); }
+.pagos-portada h2, .pagos-portada p { margin: 0; }
+.pago-cabecera { padding-block: var(--space-lg); }
+.pago-cabecera .headline { max-width: none; }
+.pago-cabecera .lead { max-width: 55ch; }
+.pago-cabecera p:last-child { margin-block-end: 0; }
+.pago-veredicto { margin: var(--space-xs) 0; font-weight: 700; }
+.pago-veredicto--operativo { color: var(--color-up); }
+.pago-veredicto--problemas, .pago-veredicto--mantenimiento { color: var(--color-accent-2); }
+.pago-veredicto--desconocido { color: var(--color-ink-2); }
+.pago-grid, .pago-evidencia__columnas { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--space-md); }
+.pago-grid { align-items: start; }
+.pago-tarjeta { background: var(--plate-bg); border: 1px solid var(--plate-rule); border-block-start: 3px solid var(--color-muted); padding: var(--space-md); display: flex; flex-direction: column; gap: var(--space-sm); }
+.pago-tarjeta--operativo { border-block-start-color: var(--color-up); }
+.pago-tarjeta--problemas, .pago-tarjeta--mantenimiento { border-block-start-color: var(--color-accent-2); }
+.pago-tarjeta h2, .pago-tarjeta p, .pago-aviso p { margin: 0; }
+.pago-tarjeta .pago-veredicto { margin-block-start: var(--space-xs); }
+.pago-ver { margin-block-start: auto; width: fit-content; }
+.pago-alertas, .pago-reportes { list-style: none; margin: 0; padding: 0; }
+.pago-alertas li, .pago-reportes li { border-block-start: 1px solid var(--color-rule); padding-block: var(--space-xs); }
+.pago-alertas .meta, .pago-funciones .meta { display: block; }
+.pago-evidencia, .pago-seccion { margin-block: var(--space-md); }
+.pago-evidencia__columnas > div { background: var(--surface-1); border: 1px solid var(--color-rule); padding: var(--space-md); min-width: 0; }
+.pago-evidencia__columnas h3 { margin-block-start: 0; }
+.pago-funciones { margin: 0; }
+.pago-funciones > div { padding-block: var(--space-xs); border-block-start: 1px solid var(--color-rule); }
+.pago-funciones dt { font-weight: 600; }
+.pago-funciones dd { margin: 0; color: var(--color-ink-2); }
+.correction-text { width: 100%; padding: var(--space-sm); border: 1px solid var(--color-rule); background: var(--color-paper-3); color: var(--color-ink); font: inherit; resize: vertical; }
+.pago-aviso { background: var(--plate-bg); border: 1px solid var(--plate-rule); padding: var(--space-md); margin-block: var(--space-sm); display: grid; gap: var(--space-xs); overflow-wrap: anywhere; }
+.pago-aviso, #cobertura-externa, #reportar { scroll-margin-top: 7rem; }
+.pago-aviso h3 { margin: 0; }
+.pago-alcance { font-weight: 600; }
+.pago-mensaje, .pago-novedades li p:last-child { white-space: pre-line; }
+.pago-novedades summary, .pago-historial__item > summary { cursor: pointer; width: fit-content; }
+.pago-novedades ol { margin-block-end: 0; }
+.pago-novedades li + li { margin-block-start: var(--space-xs); }
+.pago-historial__item { border-block-start: 1px solid var(--color-rule); padding-block: var(--space-sm); }
+.pago-etiqueta { font-family: var(--font-body); font-size: var(--text-sm); }
+@media (max-width: 52rem) {
+  .pago-grid, .pago-evidencia__columnas { grid-template-columns: minmax(0, 1fr); }
+}
+
+/* Directorio de servicios */
+#directorio, .directorio__caja { scroll-margin-top: 7rem; }
+.directorio__controles { position: relative; display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-xs) var(--space-md); margin-block: var(--space-md); }
+.directorio__pais { display: flex; align-items: center; gap: var(--space-xs); }
+.directorio__pais select { min-height: 40px; padding-inline: var(--space-sm); border: 1px solid var(--color-rule); border-radius: 0; background: var(--surface-1); color: var(--color-ink); font: inherit; }
+.directorio__indice > summary { cursor: pointer; gap: var(--space-xs); }
+.directorio__indice > summary::after { content: ""; width: .42em; height: .42em; border: solid currentColor; border-width: 0 1px 1px 0; transform: rotate(45deg); }
+.directorio__indice[open] > summary::after { transform: rotate(225deg); }
+.directorio__indice nav { position: absolute; z-index: 2; inset-block-start: calc(100% + 4px); inset-inline-start: 0; width: min(100%, 34rem); display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr)); gap: 2px var(--space-md); background: var(--surface-2); border: 1px solid var(--color-rule); padding: var(--space-sm); }
+.directorio__indice nav a { padding: 6px var(--space-xs); font-size: var(--text-sm); }
+.directorio__rejilla { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 17.5rem), 1fr)); align-items: start; gap: var(--space-md); }
+.directorio__caja { min-width: 0; margin: 0; border: 1px solid var(--color-rule); background: var(--plate-bg); color: var(--plate-ink); }
+.directorio__titulo { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 4px var(--space-xs); padding: var(--space-sm) var(--space-md); }
+.directorio__titulo :is(h2, h3) { font-size: var(--text-lg); line-height: 1.2; margin: 0; }
+.directorio__titulo .meta { white-space: nowrap; }
+.directorio__lista { list-style: none; margin: 0; padding: 0; }
+.directorio__servicio { min-width: 0; display: flex; align-items: center; justify-content: space-between; gap: var(--space-xs); border-block-start: 1px solid var(--color-rule); padding: 6px var(--space-md); }
+.directorio__identidad { min-width: 0; line-height: 1.3; }
+.directorio__identidad a { display: block; overflow-wrap: anywhere; font-weight: 600; text-decoration: none; font-size: var(--text-sm); }
+.directorio__identidad a:hover { text-decoration: underline; }
+.directorio__identidad .meta { display: block; font-size: var(--text-xs); }
+.directorio__servicio .st { background: none; padding: 0; font-size: var(--text-xs); }
+.directorio__servicio .st::before { border-radius: 50%; }
+.directorio__mas > summary { padding: 7px var(--space-md); cursor: pointer; list-style-position: inside; border-block-start: 1px solid var(--color-rule); font-size: var(--text-sm); font-weight: 600; }
+.directorio__mas > summary:hover { background: var(--surface-1); }
+.directorio__mas:not([open]) .directorio__menos, .directorio__mas[open] [data-directorio-ver] { display: none; }
 
 /* Mapa de Chile sin reportes: más discreto */
 .cl-map--vacio .cl-map__cell { background: transparent; border-color: var(--color-rule); }

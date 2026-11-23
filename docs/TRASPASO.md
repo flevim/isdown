@@ -21,7 +21,8 @@ llama "pulso"; la marca pública es "isdown").
 
 Antes de hacer nada:
 1. Lee docs/TRASPASO.md completo (baseline y backlog), luego docs/estado.md y docs/arquitectura.md.
-2. Corre las pruebas: .venv/Scripts/python -m pytest -q  (deben pasar 119).
+2. Corre las pruebas: .venv/Scripts/python.exe -m pytest -q  (deben pasar 184) y
+   cd probe-cloudflare && node --test  (deben pasar 19).
 3. Revisa que el sitio responda: https://isdown.duckdns.org/api/salud (debe decir "ok": true).
 
 Cómo trabajo contigo:
@@ -64,7 +65,8 @@ backlog que recomiendas.
   3. «Fallando ahora», en tarjetas negras.
   4. «Mis servicios» (estrella, guardada en `localStorage`), «Más reportados en la última hora» y
      el mapa esquemático de Chile por región.
-  5. La lista completa de 407, con filtro por país y enlaces por categoría.
+  5. Directorio de los 407 servicios en cajas por categoría, con cuatro servicios por vista previa,
+     expansión individual o total y filtro por país. «Ir al directorio» enlaza desde arriba.
   6. La pestaña del navegador muestra «(n) …» cuando hay fallas.
 - **Página de servicio `/s/<slug>`**:
   - Titular y motivos, con Actualizar, Fijar y Compartir, y la URL revisada y la página oficial.
@@ -80,6 +82,10 @@ backlog que recomiendas.
 - **Otras páginas:** `/servicios` (lista con búsqueda), `/incidentes` (con su línea de tiempo),
   `/metodologia`, `/terminos`, `/api/estado`, `/api/servicios/<slug>`, `/api/buscar?q=`,
   `/api/salud`, `/sitemap.xml` y `/robots.txt`.
+- **[Estado de pagos en Chile](https://isdown.duckdns.org/pagos/chile)**, con fichas de Webpay Plus,
+  Mercado Pago Chile y Khipu. Muestra avisos oficiales por función y alcance, la última consulta,
+  las mediciones del sitio y los reportes por etapa del pago. El historial solo presenta como
+  resueltos los avisos cerrados por el proveedor.
 - **Panel `/admin`**: catálogo (agregar, editar, desactivar) y `/admin/reportes`, con los textos de
   «Otro» (se pueden borrar).
 - **Avisos por Telegram** al operador (bot @PulsoAlertsBot): cuando se abre, empeora o se cierra un
@@ -110,7 +116,12 @@ backlog que recomiendas.
 - **Diseño:** `pulso/web/static/estilo.css` tiene **capas superpuestas** (Wayfind original → estilo
   C → paleta blanca → tema negro definitivo al final). **La última capa manda.** Ver la deuda
   técnica en el backlog.
-- **Pruebas:** 119 en `tests/` (`conftest.py` fuerza un entorno de pruebas sin secretos reales).
+- **Pagos:** `pulso/pagos.py` define componentes y alcance. El programador consulta las tres fuentes
+  cada 2 min y la ficha marca la lectura como desactualizada a partir de los 8 min. Los estados
+  generales de las páginas oficiales se excluyen del cálculo de disponibilidad para esas pasarelas.
+- **Cobertura editorial:** `pulso/sources/noticias.py` consulta tres RSS chilenos. Las fichas muestran
+  el enlace y la hora de las notas pertinentes. El motor sigue evaluando las señales operativas.
+- **Pruebas:** 135 en `tests/` (`conftest.py` fuerza un entorno de pruebas sin secretos reales).
 
 ### Infraestructura
 
@@ -143,6 +154,8 @@ cd /c/Users/flevin/Documents/Pulso/deploy/sonda && docker compose -p pulso-sonda
 ```
 
 - Si cambian `catalog/*.toml` o `requirements.txt`, inclúyelos en el `tar`.
+- Si cambia `deploy/central/docker-compose.yml`, inclúyelo también. Si solo cambia el respaldo,
+  aplica el Compose con `docker compose up -d --no-deps respaldo` desde `deploy/central`.
 - Tras reiniciar `web`, el sitio da 502 durante unos 10 segundos.
 - El reloj del PC del usuario va unos 3 min adelantado; el del servidor está bien.
 
@@ -155,14 +168,59 @@ cd /c/Users/flevin/Documents/Pulso/deploy/sonda && docker compose -p pulso-sonda
   - Página de paso con `meta refresh` (tcchile.cl → www1.tribunalconstitucional.cl).
   - 503 anti-robots de Amazon (Prime Video).
   - ISP (ispch.cl) corta la conexión a robots: se quitó del catálogo, y `/s/isp` explica por qué.
-- **«Lento» y «Caído» exigen 2 ubicaciones de acuerdo** (o que haya una sola ubicación).
+- **«Caído»** exige al menos 2 ubicaciones y que falle al menos la mitad de las que midieron el
+  servicio, salvo aviso oficial mayor o crítico. Si falla la única sonda que lo midió, queda
+  **«Con problemas»**. **«Lento»** admite una sola sonda si es la única que midió el servicio.
+- **`/api/salud`** puede responder `ok: true` con una sola sonda activa y el motor al día. Revisa
+  `sondas_activas` para comprobar si hay dos ubicaciones disponibles.
 - **Las licencias de IODA y Cloudflare Radar no permiten uso comercial:** están desactivadas
   (`docs/fuentes.md`).
 - **DB-IP Lite (CC BY 4.0):** la atribución se muestra junto a «Dónde reportan».
 
 ---
 
+### Fase 1 de confiabilidad (23-11-2026): backend desplegado; Worker de Cloudflare en canario (observación)
+
+Detalle completo, contratos, despliegue por etapas y rollback en
+[fase1-confiabilidad.md](fase1-confiabilidad.md).
+
+- **Consenso por redes** (`PULSO_ALERT_PROBE_NETWORKS`): dos sondas en la misma red valen una.
+- **Modos de sonda:** `consenso`, `observacion` o `desactivada`. Hay detección determinista de
+  sondas sospechosas, que dejan de votar y se avisan al operador.
+- **Protocolo v2 para sondas externas** (`/api/interno/v2/*`):
+  - secreto por sonda;
+  - firma HMAC con hora, nonce y hash del cuerpo;
+  - lotes idempotentes;
+  - hora de medición;
+  - alcance explícito.
+- **Tercera sonda en Cloudflare Workers Free** (`probe-cloudflare/`), en TypeScript sin
+  dependencias. Medirá 5 a 10 servicios críticos cada minuto.
+- **`/api/salud/detalle`**: base de datos, motor, redes votando, ingesta, tareas con error, sondas
+  y respaldo externo.
+- **Respaldo cifrado con llave pública, descarga al PC y prueba de restauración aislada**
+  (`scripts/respaldo/`).
+- **Programador:** candado contra cálculos simultáneos, y duración y último error de cada tarea.
+- **Comandos:** `python -m pulso.cli sondas-alcance cloudflare` y
+  `python -m pulso.cli telegram-ensayo --confirmo-chat-de-prueba` (solo con base local y bot de
+  prueba).
+
 ## 3. Backlog (en orden)
+
+### P0 — Fase 1: lo que falta para operarla (requiere tu autorización o tus cuentas)
+
+1. ~~Desplegar el backend con la sonda en observación~~ (hecho el 23-11-2026): variables en el `.env` del servidor
+   (§ 9 de fase1). Agregar `PULSO_PROBE_LEGACY_REGIONS=["santiago","santiago-hogar"]`.
+2. ~~Crear el Worker en Cloudflare con el canario de 5 servicios~~ (corre desde el 23-11-2026, 20:13 UTC). Falta revisar la CPU por invocación en el panel durante 24 h.
+3. **Respaldo:**
+   - generar las llaves (`generar_llaves.sh`);
+   - copiar `publica.pem` al servidor;
+   - instalar el cron de `cifrar_en_servidor.sh`;
+   - registrar la tarea de Windows;
+   - montar la marca y definir `PULSO_BACKUP_MARKER_PATH`;
+   - una restauración desde una copia descargada.
+4. **UptimeRobot:** monitores a `/api/salud` y a `/api/salud/detalle` (palabra `"listo":true`).
+5. **Ensayo real de Telegram** con un bot y un chat de prueba (`telegram-ensayo`).
+6. **Pasar Cloudflare a `consenso`** solo después de 24 a 48 h sin desacuerdos sin explicación.
 
 ### P0 — Pendientes del usuario (requieren sus cuentas)
 
@@ -172,16 +230,17 @@ cd /c/Users/flevin/Documents/Pulso/deploy/sonda && docker compose -p pulso-sonda
    borra).
 2. **Correo de contacto público** (`PULSO_CONTACT_EMAIL`) para `/terminos`.
 3. **UptimeRobot** (gratis): monitor HTTP a `https://isdown.duckdns.org/api/salud` cada 5 min.
-4. **Primer commit de git.** El repo `Pulso` existe, pero sin commits. Revisar `.gitignore`
-   (`.env`, `deploy/*/.env`, `data/*.mmdb`, respaldos) antes del commit. Opcional: repositorio
-   privado en GitHub.
+4. **Primer commit de Git completado** (`50b5617`). Los `.env`, la base GeoIP y los respaldos
+   se excluyen por `.gitignore`. Opcional: crear un repositorio privado en GitHub.
 
 ### P1 — Confiabilidad (antes de difundir)
 
 5. **Segunda sonda 24/7 fuera del PC**, por ejemplo una Vultr de US$5 en otra ciudad o país. Sin
    ella, cuando el PC se apaga solo queda una ubicación y no se puede marcar «Caído».
 6. **Respaldo fuera del servidor:** copiar el `pg_dump` diario a otro lugar (otro VPS,
-   almacenamiento S3 compatible o el PC).
+   almacenamiento S3 compatible o el PC) y probar una restauración en una base aparte. El Compose
+   del repositorio ya conserva el respaldo anterior y reintenta si falla el volcado. Queda aplicar
+   ese cambio en el servidor.
 7. **Observar 1 a 2 semanas** y anotar falsas alarmas.
    - Revisar a mano los servicios en «Sin datos» (Banco de Chile, Banorte, Getnet, Naranja X,
      Santander Argentina, Telecentro).
@@ -193,8 +252,13 @@ cd /c/Users/flevin/Documents/Pulso/deploy/sonda && docker compose -p pulso-sonda
 
 ### P2 — Producto (Paquete 3 y otros)
 
-11. **Alertas gratis por Telegram para visitantes:** suscribirse a un servicio y recibir el aviso
-    de caída y de vuelta. El bot ya existe.
+**Pagos en Chile:** fichas públicas ya publicadas. El [piloto privado de Webpay Plus](piloto-pagos.md)
+procesa conteos de tiendas por CSV o por API. Queda incorporarlo a la operación con tiendas que
+autoricen compartir los conteos. La retribución económica queda para después del piloto.
+
+11. **Alertas gratis por Telegram para visitantes:** el código se publicó el 23-11-2026 y permite
+    seguir servicios y gestionar las suscripciones desde el bot. Falta configurar
+    `PULSO_TELEGRAM_BOT_USERNAME` y verificar una apertura y un cierre con el bot real.
 12. **Historial de 90 días** por servicio (calendario de colores) y **ranking mensual** de los más
     caídos de Chile.
 13. **Páginas por país y categoría** (`/chile/bancos`, `/argentina/bancos`…) para SEO.
@@ -211,8 +275,8 @@ cd /c/Users/flevin/Documents/Pulso/deploy/sonda && docker compose -p pulso-sonda
 20. **Consolidar `estilo.css`** en un solo tema oscuro, eliminando las capas viejas que se pisan.
     Hoy funciona, pero cuesta de mantener. También dejar de declarar Chivo Mono donde no se usa:
     la fuente solo la usa la imagen OG.
-21. **Actualizar README.md** (todavía dice «Pulso» y 343 servicios) y `docs/despliegue.md` al
-    estado actual (Vultr, DuckDNS, isdown).
+21. **Actualizar `docs/despliegue.md`** al despliegue actual (Vultr, DuckDNS, isdown). El README
+    ya recoge la marca, el catálogo y la guía para actualizar el sitio publicado.
 22. **Robustez ante saltos de reloj** y revisión de la carga de CPU si el catálogo crece. Hoy el
     ciclo toma unos 32 s con concurrencia 12 en 1 vCPU.
 23. **Pruebas visuales** (capturas automáticas) para no romper el diseño al cambiar CSS.

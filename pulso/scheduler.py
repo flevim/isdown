@@ -18,13 +18,14 @@ from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta
 from urllib.parse import urlsplit
 
-from sqlalchemy import delete, func, select
+import httpx
+from sqlalchemy import delete, func, select, text
 
-from . import catalog, status
+from . import avisos, catalog, pagos, piloto_pagos, status
 from .config import get_settings
 from .db import aware, create_all, session_scope, utcnow
-from .models import Aggregate5m, Check, Dependency, OfficialStatus, Report, SchedulerRun, Service
-from .sources import deps, official
+from .models import Aggregate5m, Check, Correction, Dependency, Incident, OfficialStatus, PaymentStatus, ProbeBatch, ProbeNonce, Report, SchedulerRun, Service, TelegramDelivery
+from .sources import deps, noticias, official
 
 log = logging.getLogger("pulso.programador")
 _stop = False
@@ -37,22 +38,31 @@ def _mark(name: str, result: dict) -> None:
         s.add(row)
 
 
+def _mark_error(name: str, exc: Exception, duration_ms: int) -> None:
+    """Deja el último error a la vista de /api/salud/detalle, sin mover la hora del último éxito."""
+    try:
+        with session_scope() as s:
+            row = s.get(SchedulerRun, f"{name}:error") or SchedulerRun(name=f"{name}:error")
+            row.last_run_at = utcnow()
+            row.last_result = {"error": f"{type(exc).__name__}: {exc}"[:300], "duracion_ms": duration_ms}
+            s.add(row)
+    except Exception:  # si la base está caída, basta con el log
+        log.warning("no se pudo registrar el error de %s", name)
+
+
 def task_status() -> dict:
     with session_scope() as s:
-        res = status.run(s)
-    eventos = res.pop("eventos", [])
-    if eventos:  # se avisa después de guardar, fuera de la transacción
-        from . import avisos
-
-        avisos.avisar_eventos(eventos)
-        res["avisos"] = len(eventos)
-    return res
+        # Un solo cálculo a la vez: dos programadores (por ejemplo, durante un despliegue) podrían
+        # abrir el mismo incidente dos veces.
+        if s.get_bind().dialect.name == "postgresql" and not s.scalar(text("SELECT pg_try_advisory_xact_lock(7943282)")):
+            return {"omitido": "otro programador está calculando"}
+        return status.run(s)
 
 
 def task_official() -> dict:
     with session_scope() as s:
         items = [(svc.id, svc.statuspage) for svc in s.scalars(select(Service).where(
-            Service.active.is_(True), Service.statuspage.is_not(None)))]
+            Service.active.is_(True), Service.statuspage.is_not(None), Service.slug.not_in(pagos.PROVEEDORES)))]
 
     def one(item):
         sid, spec = item
@@ -73,6 +83,48 @@ def task_official() -> dict:
                 row.indicator, row.description, row.incidents = data["indicator"], data["description"], data["incidents"]
                 row.fetched_at = now
     return {"leidas": sum(1 for r in results if r[1]), "errores": sum(1 for r in results if r[2])}
+
+
+def task_payments() -> dict:
+    with session_scope() as s:
+        servicios = s.execute(select(Service.id, Service.slug).where(
+            Service.active.is_(True), Service.slug.in_(pagos.PROVEEDORES))).all()
+
+    def leer(servicio):
+        sid, slug = servicio
+        base = pagos.PROVEEDORES[slug]["url"]
+        try:
+            componentes, activos = pagos.lectura(slug, official.statuspage_json(base, "summary"))
+        except (ValueError, TypeError, AttributeError, KeyError, httpx.HTTPError) as exc:
+            log.warning("Fuente de pagos %s: %s", slug, type(exc).__name__)
+            return None
+        consultada = utcnow()
+        try:
+            historial = pagos.avisos(slug, official.statuspage_json(base, "incidents")["incidents"], pagos.CERRADOS)
+        except (ValueError, TypeError, AttributeError, KeyError, httpx.HTTPError) as exc:
+            log.warning("Historial de pagos %s: %s", slug, type(exc).__name__)
+            historial = []
+        return sid, slug, consultada, componentes, activos, historial
+
+    with ThreadPoolExecutor(max_workers=3) as ex:
+        lecturas = [resultado for resultado in ex.map(leer, servicios) if resultado is not None]
+    with session_scope() as s:
+        for sid, slug, consultada, componentes, activos, historial in lecturas:
+            fila = s.get(PaymentStatus, sid) or PaymentStatus(service_id=sid)
+            recientes = {aviso["id"]: aviso for aviso in (fila.recent or []) + historial}
+            for aviso in activos:
+                recientes.pop(aviso["id"], None)
+                if slug == piloto_pagos.PASARELA:
+                    piloto_pagos.anotar_aviso(s, sid, aviso, consultada)
+            fila.fetched_at, fila.components, fila.active = consultada, componentes, activos
+            fila.recent = pagos.ordenar_avisos(recientes.values())[:12]
+            s.add(fila)
+    return {"leidas": len(lecturas), "errores": len(servicios) - len(lecturas)}
+
+
+def task_pilot_payments() -> dict:
+    with session_scope() as s:
+        return {"senales": piloto_pagos.registrar_senales(s, utcnow())}
 
 
 def _bucket(ts: datetime) -> datetime:
@@ -149,7 +201,12 @@ def task_retention() -> dict:
         a = s.execute(delete(Check).where(Check.ts < now - timedelta(hours=cfg.raw_checks_hours))).rowcount
         b = s.execute(delete(Aggregate5m).where(Aggregate5m.bucket < now - timedelta(days=cfg.aggregates_days))).rowcount
         c = s.execute(delete(Report).where(Report.ts < now - timedelta(days=cfg.reports_days))).rowcount
-    return {"revisiones": a, "agregados": b, "reportes": c}
+        corrections = s.execute(delete(Correction).where(Correction.ts < now - timedelta(days=cfg.reports_days))).rowcount
+        s.execute(delete(ProbeBatch).where(ProbeBatch.received_at < now - timedelta(hours=cfg.raw_checks_hours)))
+        s.execute(delete(ProbeNonce).where(ProbeNonce.ts < now - timedelta(minutes=15)))
+        s.execute(delete(TelegramDelivery).where(TelegramDelivery.incident_id.in_(
+            select(Incident.id).where(Incident.ended_at < now - timedelta(days=2)))))
+    return {"revisiones": a, "agregados": b, "reportes": c, "correcciones": corrections}
 
 
 def task_signals() -> dict:
@@ -161,19 +218,41 @@ def task_signals() -> dict:
         return senales.task(s)
 
 
+def task_news() -> dict:
+    with session_scope() as s:
+        registro = s.get(SchedulerRun, noticias.REGISTRO)
+        previas = registro.last_result if registro else {}
+    cobertura, resumen = noticias.consultar(previas, utcnow())
+    _mark(noticias.REGISTRO, cobertura)
+    return resumen
+
+
 def task_vigia() -> dict:
     """Avisa por Telegram cuando Pulso deja de recibir datos y cuando se recupera (una vez cada vez)."""
-    from . import avisos, salud
+    from . import salud
 
     with session_scope() as s:
         r = salud.revisar(s)
         prev = s.get(SchedulerRun, "vigia")
         estaba_mal = bool(prev and prev.last_result.get("mal"))
+        antes = set((prev.last_result.get("sospechosas") or []) if prev else [])
+        motor = s.get(SchedulerRun, "estado")
+        sospechosas = dict((motor.last_result or {}).get("sospechosas") or {}) if motor else {}
+        respaldo = salud.respaldo_externo()
+        avisado_respaldo = bool(prev and prev.last_result.get("respaldo_viejo"))
     if not r["ok"] and not estaba_mal:
         avisos.enviar("🟠 isdown: " + " y ".join(r["problemas"]) + ". Los estados públicos pueden estar desactualizados.")
     elif r["ok"] and estaba_mal:
         avisos.enviar("🟢 isdown volvió a recibir datos de las sondas: " + ", ".join(r["sondas_activas"]))
-    return {"mal": not r["ok"], "sondas": r["sondas_activas"]}
+    for nueva in sorted(set(sospechosas) - antes):
+        avisos.enviar(f"🟠 isdown: la sonda {nueva} quedó sospechosa y no vota: {sospechosas[nueva]}.")
+    for vuelta in sorted(antes - set(sospechosas)):
+        avisos.enviar(f"🟢 isdown: la sonda {vuelta} volvió a coincidir con las demás y vuelve a votar.")
+    viejo = bool(respaldo and respaldo["viejo"])
+    if viejo and not avisado_respaldo:
+        avisos.enviar(f"🟠 isdown: la última copia externa del respaldo tiene {respaldo['edad_horas']} h.")
+    return {"mal": not r["ok"], "sondas": r["sondas_activas"], "sospechosas": sorted(sospechosas),
+            "respaldo_viejo": viejo}
 
 
 def task_geoip() -> dict:
@@ -191,9 +270,11 @@ TASKS = [
     ("estado", 30, task_status),
     ("vigia", 60, task_vigia),
     ("oficiales", 120, task_official),
+    ("pagos", 120, task_payments),
+    ("piloto-pagos", 60, task_pilot_payments),
     ("senales", 600, task_signals),
+    ("noticias", 300, task_news),
     ("agregados", 300, task_aggregate),
-    ("dependencias", 6 * 3600, task_dependencies),
     ("retencion", 3600, task_retention),
     ("geoip", 24 * 3600, task_geoip),
 ]
@@ -221,19 +302,41 @@ def main() -> None:
     signal.signal(signal.SIGINT, _sig)
     signal.signal(signal.SIGTERM, _sig)
     last: dict[str, float] = {}
-    while not _stop:
-        for name, every, fn in TASKS:
-            if time.monotonic() - last.get(name, -1e9) < every:
-                continue
-            last[name] = time.monotonic()
-            try:
-                res = fn()
-                _mark(name, res)
-                if name != "estado" or res.get("incidentes_abiertos") or res.get("incidentes_cerrados"):
-                    log.info("%s: %s", name, res)
-            except Exception:
-                log.exception("tarea %s falló", name)
-        time.sleep(2)
+    background = [("dependencias", 6 * 3600, task_dependencies)]
+    if avisos.enabled() or avisos.bot_username():
+        background.append(("telegram", 15, avisos.task_telegram))
+    with ThreadPoolExecutor(max_workers=len(background)) as workers:
+        pending = {}
+        while not _stop:
+            for name, every, fn in background:
+                if name in pending and pending[name].done():
+                    try:
+                        res = pending.pop(name).result()
+                        if name != "telegram":
+                            _mark(name, res)
+                        if name != "telegram" or res.get("avisos"):
+                            log.info("%s: %s", name, res)
+                    except Exception:
+                        log.exception("tarea %s falló", name)
+                if name not in pending and time.monotonic() - last.get(name, -1e9) >= every:
+                    last[name] = time.monotonic()
+                    pending[name] = workers.submit(fn)
+            for name, every, fn in TASKS:
+                if time.monotonic() - last.get(name, -1e9) < every:
+                    continue
+                last[name] = time.monotonic()
+                t0 = time.monotonic()
+                try:
+                    res = fn()
+                    res = {**res, "duracion_ms": int((time.monotonic() - t0) * 1000)} if isinstance(res, dict) else res
+                    _mark(name, res)
+                    if (name not in {"estado", "piloto-pagos"} or res.get("senales")
+                            or res.get("incidentes_abiertos") or res.get("incidentes_cerrados")):
+                        log.info("%s: %s", name, res)
+                except Exception as exc:
+                    log.exception("tarea %s falló", name)
+                    _mark_error(name, exc, int((time.monotonic() - t0) * 1000))
+            time.sleep(2)
 
 
 if __name__ == "__main__":

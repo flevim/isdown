@@ -23,13 +23,14 @@ from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from .. import alerta, catalog, geo, salud
+from .. import alerta, avisos, catalog, geo, incidentes as tiempos, salud
 from ..config import get_settings
 from ..db import aware, create_all, get_db, session_scope, utcnow
-from .. import buscar, regiones_cl, reportes
-from ..models import Aggregate5m, Check, Dependency, ExternalSignal, Incident, OfficialStatus, Region, Report, Service, ServiceState
+from .. import buscar, sondas, pagos, regiones_cl, reportes
+from ..models import Aggregate5m, Check, Correction, Dependency, ExternalSignal, Incident, OfficialStatus, PaymentStatus, Region, Report, Service, ServiceState
+from ..sources import noticias
 from ..sources.deps import PROVIDER_ALIASES, provider_name
-from ..status import LABELS, RANK
+from ..status import LABELS, RANK, official_fresh
 
 HERE = Path(__file__).parent
 CHECK_KINDS = {"ok", "bloqueado", "http_4xx", "http_5xx", "dns", "timeout", "conexion", "tls", "otro"}
@@ -50,9 +51,13 @@ async def lifespan(_app: FastAPI):
 
 app = FastAPI(title="isdown", docs_url="/api/docs", redoc_url=None, openapi_url="/api/openapi.json", lifespan=lifespan)
 app.mount("/static", StaticFiles(directory=HERE / "static"), name="static")
-from .admin import router as admin_router  # noqa: E402
+from .admin import read_form, router as admin_router  # noqa: E402
+from .piloto_pagos import router as piloto_pagos_router  # noqa: E402
+from .sondas_v2 import router as sondas_v2_router  # noqa: E402
 
 app.include_router(admin_router)
+app.include_router(piloto_pagos_router)
+app.include_router(sondas_v2_router)
 templates = Jinja2Templates(directory=HERE / "templates")
 OFFICIAL_PAGES = {"gcp": "https://status.cloud.google.com", "aws": "https://health.aws.amazon.com/health/status",
                   "azure": "https://azure.status.microsoft/es-es/status"}
@@ -69,6 +74,7 @@ def official_url(spec: str | None) -> str | None:
 
 templates.env.globals.update(LABELS=LABELS, COUNTRY=COUNTRY, provider_name=provider_name,
                              alerta_global=alerta.actual, estado_datos=salud.actual, official_url=official_url,
+                             duracion_incidente=tiempos.duracion, recuperacion_incidente=tiempos.recuperacion,
                              PUBLIC_URL=get_settings().public_url.rstrip("/"))
 
 
@@ -126,6 +132,11 @@ def titular_portada(fallando: list[dict], counts: dict, total: int) -> tuple[str
     problemas = [f for f in fallando if f["st"].state == "problemas"]
     grupo, verbo1, verboN = (caidos, "está caído", "están caídos") if caidos else (problemas, "tiene problemas", "tienen problemas")
     if not grupo:
+        if counts.get("desconocido") == total and total:
+            return "Aún no tenemos estados verificados", "Las comprobaciones aparecerán cuando lleguen mediciones recientes."
+        if counts.get("desconocido"):
+            return "Sin interrupciones detectadas en los servicios con datos", (
+                f"{counts['desconocido']} de {total} servicios están sin verificación reciente.")
         return "Todo funciona con normalidad", (f"Revisamos {total} servicios cada minuto y ninguno tiene problemas "
                                                 "importantes en este momento.")
     nombres = [f["svc"].name for f in grupo]
@@ -169,7 +180,9 @@ async def headers(request: Request, call_next):
     resp.headers.setdefault("Referrer-Policy", "strict-origin-when-cross-origin")
     resp.headers.setdefault("X-Frame-Options", "DENY")
     resp.headers.setdefault("Content-Security-Policy", CSP)
-    if request.url.path.startswith("/api/") and "cache-control" not in resp.headers:
+    if request.url.path.startswith("/api/piloto/"):
+        resp.headers["Cache-Control"] = "no-store"
+    elif request.url.path.startswith("/api/") and "cache-control" not in resp.headers:
         resp.headers["Cache-Control"] = "public, max-age=30"
     return resp
 
@@ -182,7 +195,7 @@ def _all_services(s: Session) -> list[tuple[Service, ServiceState | None]]:
 
 
 def _state(st: ServiceState | None) -> str:
-    return st.state if st else "desconocido"
+    return st.state if st and utcnow() - aware(st.updated_at) <= salud.MOTOR_MAX_SILENCIO else "desconocido"
 
 
 def _service_or_404(s: Session, slug: str) -> Service:
@@ -265,6 +278,13 @@ def _regions_alive(db: Session) -> list[Region]:
 FALLANDO = ("caido", "problemas")  # «Lento» va aparte, en una línea: no tapa lo que de verdad falla
 
 
+def _fichas_pagos(db: Session, now: datetime) -> list[dict]:
+    fuentes = dict(db.execute(select(Service.slug, PaymentStatus).outerjoin(
+        PaymentStatus, PaymentStatus.service_id == Service.id
+    ).where(Service.active.is_(True), Service.slug.in_(pagos.PROVEEDORES))).all())
+    return [pagos.ficha(slug, fuentes[slug], now) for slug in pagos.PROVEEDORES if slug in fuentes]
+
+
 @app.get("/", response_class=HTMLResponse)
 def inicio(request: Request, q: str = "", pais: str = "", db: Session = Depends(get_db)):
     """Portada «Ahora»: qué está fallando, los más reportados y tus servicios fijados."""
@@ -304,7 +324,17 @@ def inicio(request: Request, q: str = "", pais: str = "", db: Session = Depends(
     top_reportados = [(by_id[sid][0], by_id[sid][1], n) for sid, n in
                       sorted(rep_counts.items(), key=lambda kv: -kv[1]) if sid in by_id][:5]
     titular, bajada = titular_portada(fallando, counts, len(rows))
+    fichas = _fichas_pagos(db, now)
+    pagos_afectados = sorted((f for f in fichas if f["tono"] in {"problemas", "mantenimiento"}),
+                             key=lambda f: f["tono"] != "problemas")
+    if pagos_afectados and not fallando:
+        primero = pagos_afectados[0]
+        titular = primero["titular"]
+        aviso = primero["aviso_principal"]
+        bajada = aviso["titulo"] if aviso else f"Estado del componente según la página oficial de {primero['fuente']}."
     return templates.TemplateResponse(request, "index.html", {
+        "pagos_afectados": pagos_afectados, "pago_titular": pagos_afectados[0] if pagos_afectados and not fallando else None,
+        "fuentes_pagos_sin_datos": sum(not f["vigente"] for f in fichas),
         "titular": titular, "bajada": bajada, "hora": utcnow().astimezone(CHILE).strftime("%H:%M"),
         "fallando": fallando[:8], "mas_fallando": max(0, len(fallando) - 8), "counts": counts, "lentos": lentos, "cats": cats,
         "top_reportados": top_reportados, "mapa": _mapa_chile(db, now), "regions": _regions_alive(db), "total": len(rows)})
@@ -350,9 +380,18 @@ def api_buscar(q: str = "", db: Session = Depends(get_db)):
 def servicio(request: Request, slug: str, db: Session = Depends(get_db)):
     svc = _service_or_404(db, slug)
     now = utcnow()
+    pago = None
+    if slug in pagos.PROVEEDORES:
+        pago = pagos.ficha(slug, db.get(PaymentStatus, svc.id), now)
+        pago["reportes"] = db.execute(select(Report.kind, func.count()).where(
+            Report.service_id == svc.id, Report.ts >= now - timedelta(hours=1), Report.ts <= now
+        ).group_by(Report.kind).order_by(func.count().desc(), Report.kind)).all()
+        pago["sonda"] = db.scalar(select(Check).where(
+            Check.service_id == svc.id, Check.ts >= now - pagos.MAX_ANTIGUEDAD, Check.ts <= now
+        ).order_by(Check.ts.desc()).limit(1))
     st = db.get(ServiceState, svc.id)
     deps = db.scalars(select(Dependency).where(Dependency.service_id == svc.id).order_by(Dependency.kind)).all()
-    official = db.get(OfficialStatus, svc.id)
+    official = db.get(OfficialStatus, svc.id) if pago is None else None
     incidents = db.scalars(select(Incident).where(Incident.service_id == svc.id)
                            .order_by(Incident.started_at.desc()).limit(10)).all()
     avail = _availability(db, svc.id, now)
@@ -364,7 +403,19 @@ def servicio(request: Request, slug: str, db: Session = Depends(get_db)):
         barra.append({"t": avail[i]["t"], "cls": "none" if f is None else "bad" if f >= 0.5 else "warn" if f > 0 else "ok"})
     lats = sorted(r["latencia_ms"] for r in (st.regions or {}).values() if st and r.get("latencia_ms")) if st else []
     latencia = lats[len(lats) // 2] if lats else None
-    ultima = db.scalar(select(func.max(Check.ts)).where(Check.service_id == svc.id))
+    last_checks = dict(db.execute(select(Check.region, func.max(Check.ts)).where(
+        Check.service_id == svc.id, Check.ts <= now, Check.ts >= now - timedelta(minutes=8)
+    ).group_by(Check.region)).all())
+    ultima = max(last_checks.values(), default=None)
+    recent_regions = {region for region, ts in last_checks.items() if now - aware(ts) <= timedelta(minutes=3)}
+    active_regions = {r.name for r in _regions_alive(db)}
+    fresh_probes = recent_regions & active_regions
+    source_fresh = official_fresh(official, now)
+    reports_recent = st.reports_recent if st and now - aware(st.updated_at) <= timedelta(minutes=3) else 0
+    measured_state = _state(st)
+    evidence = {"probes": len(fresh_probes), "possible": len(active_regions), "source_fresh": source_fresh,
+                "reports": reports_recent}
+    bot = avisos.bot_username()
     measured = [a for a in avail if a["fail"] is not None]
     uptime = (1 - sum(a["fail"] for a in measured) / len(measured)) * 100 if measured else None
     dependents = _dependents(db, svc.provider_key) if svc.provider_key else []
@@ -374,18 +425,28 @@ def servicio(request: Request, slug: str, db: Session = Depends(get_db)):
     provider_slugs = dict(db.execute(select(Service.provider_key, Service.slug).where(
         Service.provider_key.in_(keys), Service.is_provider.is_(True), Service.active.is_(True))).all()) if keys else {}
     resp = templates.TemplateResponse(request, "service.html", {
-        "titular": titular_servicio(svc.name, _state(st), st.since if st else None),
+        "pago": pago, "reporte_etiqueta": reportes.etiqueta,
+        "cobertura": noticias.vigentes(db, now).get(slug, []) if slug in noticias.SERVICIOS else [],
+        "titular": titular_servicio(svc.name, measured_state, st.since if st else None),
+        "evidence": evidence, "bot_url": f"https://t.me/{bot}?start=follow_{svc.id}" if bot else "",
         "hora": now.astimezone(CHILE).strftime("%H:%M"),
         "barra": barra, "latencia": latencia, "ultima": ultima,
         "svc": svc, "report_options": reportes.etiquetas(svc.slug, svc.category), "mapa": _mapa_chile(db, now, svc.id),
         "ultimo": incidents[0] if incidents and (not incidents[0].ended_at or
-                                                 now - aware(incidents[0].ended_at) < timedelta(hours=48)) else None, "provider_slugs": provider_slugs, "st": st, "state": _state(st), "deps": deps, "official": official, "incidents": incidents,
+                                                 now - aware(incidents[0].ended_at) < timedelta(hours=48)) else None, "provider_slugs": provider_slugs, "st": st, "state": measured_state, "deps": deps, "official": official, "incidents": incidents,
         "avail": avail, "uptime": uptime, "reports": _reports_series(db, svc.id, now), "dependents": dependents, "dependents_bad": dependents_bad, "dependents_ok": dependents_ok,
         "places": _report_places(db, svc.id, now), "geo_source": get_settings().geo_source,
         "max_lat": max((a["lat"] for a in avail if a["lat"]), default=0)})
     # «¿Es solo a mí?» necesita que el navegador pueda conectarse al sitio del servicio.
     resp.headers["Content-Security-Policy"] = CSP.replace("connect-src 'self'", "connect-src 'self' https:")
     return resp
+
+
+@app.get("/pagos/chile", response_class=HTMLResponse)
+def pagos_chile(request: Request, db: Session = Depends(get_db)):
+    ahora = utcnow()
+    return templates.TemplateResponse(request, "pagos.html", {"fichas": _fichas_pagos(db, ahora),
+                                                             "cobertura": noticias.vigentes(db, ahora)})
 
 
 @app.get("/og/{slug}.png")
@@ -398,6 +459,12 @@ def og_imagen(slug: str, db: Session = Depends(get_db)) -> Response:
         data = og.imagen("Estado de servicios en tiempo real", "operativo", "En vivo", None, 0, dominio)
     else:
         svc = _service_or_404(db, slug)
+        if slug in pagos.PROVEEDORES:
+            pago = pagos.ficha(slug, db.get(PaymentStatus, svc.id), utcnow())
+            etiqueta = {"operativo": "Sin avisos", "problemas": "Incidencias", "mantenimiento": "Mantención",
+                        "desconocido": "Sin verificar"}[pago["tono"]]
+            data = og.imagen(pago["nombre"], pago["tono"], etiqueta, None, 0, dominio)
+            return Response(data, media_type="image/png", headers={"Cache-Control": "public, max-age=120"})
         st = db.get(ServiceState, svc.id)
         n = db.scalar(select(func.count()).select_from(Report).where(
             Report.service_id == svc.id, Report.ts >= utcnow() - timedelta(hours=1))) or 0
@@ -417,10 +484,67 @@ def incidentes(request: Request, db: Session = Depends(get_db)):
                                                                   "SOURCE_NAME": SOURCE_NAME})
 
 
+@app.get("/incidentes/{incident_id}", response_class=HTMLResponse, name="incident_detail")
+def incidente(request: Request, incident_id: int, db: Session = Depends(get_db)):
+    inc = db.get(Incident, incident_id) if 0 < incident_id <= 2_147_483_647 else None
+    if not inc:
+        raise HTTPException(404, "Incidente no encontrado.")
+    svc = inc.service
+    nombre = pagos.PROVEEDORES.get(svc.slug, {}).get("nombre", svc.name) if inc.scope == "pagos" else svc.name
+    return templates.TemplateResponse(request, "incident.html", {"inc": inc, "svc": svc, "nombre": nombre,
+                                      "source": pagos.PROVEEDORES.get(svc.slug) if inc.scope == "pagos" else None})
+
+
+@app.get("/og/incidentes/{incident_id}.png", include_in_schema=False)
+def og_incidente(incident_id: int, db: Session = Depends(get_db)) -> Response:
+    from . import og
+
+    inc = db.get(Incident, incident_id) if 0 < incident_id <= 2_147_483_647 else None
+    if not inc:
+        raise HTTPException(404, "Incidente no encontrado.")
+    svc = inc.service
+    nombre = pagos.PROVEEDORES.get(svc.slug, {}).get("nombre", svc.name) if inc.scope == "pagos" else svc.name
+    estado, etiqueta = ("operativo", "Recuperado") if inc.ended_at else (inc.peak_state, "En seguimiento")
+    dominio = urlsplit(get_settings().public_url).hostname or "isdown"
+    data = og.imagen(nombre, estado, etiqueta, None, 0, dominio)
+    return Response(data, media_type="image/png", headers={"Cache-Control": "public, max-age=120"})
+
+
+@app.get("/corregir", response_class=HTMLResponse)
+@app.post("/corregir", response_class=HTMLResponse, include_in_schema=False)
+async def corregir(request: Request, servicio: str = "", incidente: int | None = None,
+                   enviado: bool = False, db: Session = Depends(get_db)):
+    inc = None
+    if incidente is not None:
+        inc = db.get(Incident, incidente) if 0 < incidente <= 2_147_483_647 else None
+        if not inc:
+            raise HTTPException(404, "Incidente no encontrado.")
+    svc = inc.service if inc else _service_or_404(db, servicio) if servicio else None
+    query = urlencode({"incidente": inc.id} if inc else {"servicio": svc.slug} if svc else {})
+    url = "/corregir" + (f"?{query}" if query else "")
+    ctx = {"svc": svc, "inc": inc, "url": url, "enviado": enviado, "noindex": True}
+    if request.method == "GET":
+        return templates.TemplateResponse(request, "correction.html", ctx)
+    form = await read_form(request)
+    if not form.get("sitio_web"):
+        contenido = reportes.limpiar_texto(form.get("texto", ""), maximo=400)
+        if not contenido:
+            return templates.TemplateResponse(request, "correction.html", {**ctx, "error": "Cuéntanos qué dato debemos corregir."}, status_code=422)
+        now, fingerprint = utcnow(), _ip_hash(request)
+        count = db.scalar(select(func.count()).select_from(Correction).where(
+            Correction.ip_hash == fingerprint, Correction.ts >= now - timedelta(hours=1)))
+        if count >= 3:
+            return templates.TemplateResponse(request, "correction.html", {**ctx, "error": "Ya recibimos varias correcciones. Intenta más tarde."}, status_code=429)
+        db.add(Correction(service_id=svc.id if svc else None, incident_id=inc.id if inc else None,
+                          ts=now, ip_hash=fingerprint, text=contenido))
+    return RedirectResponse(url + ("&" if query else "?") + "enviado=true", status_code=303)
+
+
 @app.get("/metodologia", response_class=HTMLResponse)
 def metodologia(request: Request, db: Session = Depends(get_db)):
     regions = db.scalars(select(Region).order_by(Region.name)).all()
-    return templates.TemplateResponse(request, "metodologia.html", {"regions": regions})
+    return templates.TemplateResponse(request, "metodologia.html", {"regions": regions,
+                                      "alert_minutes": get_settings().incident_alert_minutes})
 
 
 @app.get("/terminos", response_class=HTMLResponse)
@@ -436,7 +560,7 @@ def robots() -> str:
 @app.get("/sitemap.xml")
 def sitemap(db: Session = Depends(get_db)) -> Response:
     base = get_settings().public_url.rstrip("/")
-    urls = [f"{base}/", f"{base}/servicios", f"{base}/incidentes", f"{base}/metodologia", f"{base}/terminos"]
+    urls = [f"{base}/", f"{base}/pagos/chile", f"{base}/servicios", f"{base}/incidentes", f"{base}/metodologia", f"{base}/terminos"]
     urls += [f"{base}/s/{svc.slug}" for svc in db.scalars(select(Service).where(Service.active.is_(True)))]
     body = '<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">' + \
            "".join(f"<url><loc>{u}</loc><changefreq>always</changefreq></url>" for u in urls) + "</urlset>"
@@ -445,16 +569,36 @@ def sitemap(db: Session = Depends(get_db)) -> Response:
 
 # ------------------------------------------------------------------ API pública
 def _svc_json(svc: Service, st: ServiceState | None) -> dict:
-    return {"slug": svc.slug, "nombre": svc.name, "categoria": svc.category, "pais": svc.country,
+    datos = {"slug": svc.slug, "nombre": svc.name, "categoria": svc.category, "pais": svc.country,
             "estado": _state(st), "estado_texto": LABELS[_state(st)], "desde": st.since if st else None,
             "motivos": st.reasons if st else [], "causa_probable": provider_name(st.cause_provider) if st and st.cause_provider else None,
             "reportes_recientes": st.reports_recent if st else 0, "url": f"/s/{svc.slug}"}
+    if svc.slug in pagos.PROVEEDORES:
+        datos["alcance_estado"] = "sitio_web_y_reportes"
+    return datos
+
+
+@app.get("/api/salud/detalle")
+def api_salud_detalle() -> JSONResponse:
+    """Preparación operacional (redes, ingesta, tareas, respaldo). Siempre 200: leer "listo"."""
+    try:
+        with session_scope() as s:
+            body = salud.detalle(s)
+    except Exception:
+        body = {"listo": False, "problemas": ["la base de datos no responde"], "base_de_datos": False}
+    return JSONResponse(body, headers={"Cache-Control": "no-store"})
 
 
 @app.get("/api/salud")
-def api_salud(db: Session = Depends(get_db)) -> JSONResponse:
+def api_salud() -> JSONResponse:
     """Para un monitor externo: 200 si las sondas reportan y el motor corre; 503 si no."""
-    r = salud.revisar(db)
+    try:
+        with session_scope() as db:
+            r = salud.revisar(db)
+    except Exception:  # PostgreSQL caído: 503 claro en vez de un error 500
+        return JSONResponse({"ok": False, "sondas_activas": [], "ultima_sonda": None, "ultimo_calculo": None,
+                             "problemas": ["la base de datos no responde"]}, status_code=503,
+                            headers={"Cache-Control": "no-store"})
     body = {**r, "ultima_sonda": r["ultima_sonda"].isoformat() if r["ultima_sonda"] else None,
             "ultimo_calculo": r["ultimo_calculo"].isoformat() if r["ultimo_calculo"] else None}
     return JSONResponse(body, status_code=200 if r["ok"] else 503, headers={"Cache-Control": "no-store"})
@@ -472,6 +616,13 @@ def api_servicio(slug: str, db: Session = Depends(get_db)) -> dict:
     st = db.get(ServiceState, svc.id)
     d = _svc_json(svc, st)
     d["regiones"] = st.regions if st else {}
+    if slug in noticias.SERVICIOS:
+        d["cobertura_externa"] = noticias.vigentes(db, utcnow()).get(slug, [])
+    if slug in pagos.PROVEEDORES:
+        ficha = pagos.ficha(slug, db.get(PaymentStatus, svc.id), utcnow())
+        d["pagos"] = {clave: ficha[clave] for clave in ("resumen", "consultada", "vigente", "funciones", "activos",
+                                                     "recientes", "sin_novedades")}
+        d["pagos"]["fuente"] = ficha["url"]
     return d
 
 
@@ -498,7 +649,7 @@ def reportar(slug: str, body: ReportIn, request: Request, db: Session = Depends(
     if body.sitio_web:
         return {"ok": True}  # robot: se ignora en silencio
     svc = _service_or_404(db, slug)
-    if body.tipo not in reportes.opciones(svc.slug, svc.category):
+    if not reportes.acepta(svc.slug, svc.category, body.tipo):
         raise HTTPException(422, "Tipo de reporte no válido para este servicio.")
     h = _ip_hash(request)
     now = utcnow()
@@ -527,6 +678,11 @@ def checker_region(x_pulso_region: str = Header(...), x_pulso_firma: str = Heade
     expected = hmac.new(cfg.checker_token.encode(), region.encode(), "sha256").hexdigest()
     if not hmac.compare_digest(expected, x_pulso_firma):
         raise HTTPException(401, "firma inválida")
+    # Con la lista blanca definida, el token antiguo no puede inventar sondas nuevas.
+    if cfg.probe_legacy_regions and region not in cfg.probe_legacy_regions:
+        raise HTTPException(403, "sonda no registrada")
+    if sondas.modo(region) == "desactivada" or sondas.es_v2(region):
+        raise HTTPException(403, "sonda desactivada o con protocolo v2")
     return region
 
 

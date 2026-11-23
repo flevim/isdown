@@ -1,0 +1,36 @@
+{% extends "base.html" %}
+{% block title %}Estado de pagos en Chile · Webpay, Mercado Pago y Khipu | isdown{% endblock %}
+{% block description %}Avisos oficiales sobre pagos online en Chile. Consulta qué función de Webpay Plus, Mercado Pago Chile o Khipu está afectada y cuándo se actualizó la fuente.{% endblock %}
+{% block og_title %}Estado de pagos en Chile | isdown{% endblock %}
+{% block content %}
+<header class="pago-cabecera">
+  <h1 class="headline">Estado de pagos en Chile</h1>
+  <p class="lead">Revisa si hay un problema conocido en tu pasarela y en qué parte del pago ocurre.</p>
+  <a href="/pagos/chile" class="btn btn--quiet" data-actualizar>Actualizar estados</a>
+</header>
+
+<div class="pago-grid">
+  {% for ficha in fichas %}
+  <article class="pago-tarjeta pago-tarjeta--{{ ficha.tono }}">
+    <div>
+      <h2><a href="/s/{{ ficha.slug }}">{{ ficha.nombre }}</a></h2>
+      <p class="pago-veredicto pago-veredicto--{{ ficha.tono }}">{{ ficha.titular }}</p>
+      {% if ficha.aviso_principal %}<p class="meta">Alcance: {{ ficha.aviso_principal.alcance }}</p>{% endif %}
+    </div>
+    {% if ficha.alertas %}
+    <ul class="pago-alertas">
+      {% for aviso in ficha.alertas %}
+      <li><a href="/s/{{ ficha.slug }}#aviso-{{ aviso.id }}">{{ aviso.titulo }}</a><span class="meta">{{ aviso.funciones|join(' · ') }}{% if aviso.actualizado %} · {{ aviso.actualizado|hora_cl }}{% endif %}</span></li>
+      {% endfor %}
+    </ul>
+    {% endif %}
+    {% if ficha.sin_novedades %}<p class="meta"><a href="/s/{{ ficha.slug }}#avisos-sin-novedades">Avisos abiertos sin novedades ({{ ficha.sin_novedades|length }})</a></p>{% endif %}
+    <p class="meta"><a href="{{ ficha.url }}" rel="noopener">Fuente oficial de {{ ficha.fuente }}</a>{% if ficha.consultada %} · Leída {{ ficha.consultada|hora_cl }} (hora de Chile){% endif %}</p>
+    {% if cobertura.get(ficha.slug) %}<p><a href="/s/{{ ficha.slug }}#cobertura-externa">Ver cobertura de prensa reciente</a></p>{% endif %}
+    <a class="pago-ver" href="/s/{{ ficha.slug }}">Ver evidencia y reportes <span aria-hidden="true">→</span></a>
+  </article>
+  {% else %}
+  <p>Por ahora no hay pasarelas activas en el catálogo.</p>
+  {% endfor %}
+</div>
+{% endblock %}

@@ -1,0 +1,171 @@
+"""API interna v2 para sondas externas (Cloudflare Worker). Contrato en docs/fase1-confiabilidad.md.
+
+El central es la autoridad: decide qué URL se miden y rechaza todo lo que esté fuera del alcance de la
+sonda, lo repetido, lo viejo o lo mal firmado. Una sonda que no puede medir no produce caídas: sus
+errores van en el latido, no como mediciones.
+"""
+from __future__ import annotations
+
+import hmac
+import logging
+import time
+from datetime import datetime, timedelta
+
+from fastapi import APIRouter, Depends, HTTPException, Request
+from fastapi.responses import JSONResponse
+from pydantic import BaseModel, Field, ValidationError
+from sqlalchemy import delete, select
+from sqlalchemy.exc import IntegrityError
+from sqlalchemy.orm import Session
+
+from .. import sondas
+from ..checker import FAIL_KINDS
+from ..config import get_settings
+from ..db import aware, get_db, utcnow
+from ..models import Check, ProbeBatch, ProbeNonce, ProbeState, Region
+
+log = logging.getLogger("pulso.sondas")
+router = APIRouter(prefix="/api/interno/v2")
+MAX_CUERPO = 64 * 1024
+MAX_RESULTADOS = 100
+NONCE_TTL = timedelta(minutes=15)
+KINDS = {"ok", "bloqueado", "http_4xx", "http_5xx", "dns", "timeout", "conexion", "tls", "otro"}
+NO_STORE = {"Cache-Control": "no-store"}
+
+
+class Resultado(BaseModel):
+    service_id: int = Field(ge=1)
+    kind: str = Field(max_length=20)
+    status_code: int | None = Field(default=None, ge=100, le=599)
+    latency_ms: int | None = Field(default=None, ge=0, le=120_000)
+    detail: str = Field(default="", max_length=200)
+    medido_en: datetime
+
+
+class Lote(BaseModel):
+    lote_id: str = Field(pattern=r"^[A-Za-z0-9_-]{8,64}$")
+    medido_en: datetime
+    resultados: list[Resultado] = Field(max_length=MAX_RESULTADOS)
+
+
+class Latido(BaseModel):
+    ejecucion: str = Field(pattern=r"^[A-Za-z0-9_-]{8,64}$")
+    estado: str = Field(pattern=r"^(ok|parcial|error)$")
+    revisados: int = Field(default=0, ge=0, le=1000)
+    subsolicitudes: int = Field(default=0, ge=0, le=1000)
+    duracion_ms: int = Field(default=0, ge=0, le=900_000)
+    error: str = Field(default="", max_length=200)
+    colo: str = Field(default="", max_length=8)
+
+
+async def sonda_v2(request: Request, db: Session = Depends(get_db)) -> tuple[str, bytes]:
+    """Verifica la firma v2 y devuelve (sonda, cuerpo). No registra cabeceras ni cuerpos."""
+    cfg = get_settings()
+    probe = request.headers.get("x-isdown-probe", "")
+    ts = request.headers.get("x-isdown-ts", "")
+    nonce = request.headers.get("x-isdown-nonce", "")
+    recibida = request.headers.get("x-isdown-signature", "")
+    secreto = cfg.probe_secrets.get(probe, "") if sondas.NOMBRE_RE.fullmatch(probe) else ""
+    if not secreto or not ts.isdigit() or not sondas.NONCE_RE.fullmatch(nonce):
+        raise HTTPException(401, "credenciales inválidas")
+    if abs(time.time() - int(ts)) > cfg.probe_max_skew_seconds:
+        raise HTTPException(401, "hora fuera de rango")
+    cuerpo = await request.body()
+    if len(cuerpo) > MAX_CUERPO:
+        raise HTTPException(413, "cuerpo demasiado grande")
+    ruta = request.url.path + (f"?{request.url.query}" if request.url.query else "")
+    esperada = sondas.firma(secreto, request.method, ruta, ts, nonce, cuerpo)
+    if not hmac.compare_digest(esperada, recibida):
+        raise HTTPException(401, "firma inválida")
+    if sondas.modo(probe) == "desactivada":
+        raise HTTPException(403, "sonda desactivada")
+    now = utcnow()
+    db.execute(delete(ProbeNonce).where(ProbeNonce.ts < now - NONCE_TTL))
+    if db.get(ProbeNonce, (probe, nonce)) is not None:
+        raise HTTPException(401, "nonce repetido")
+    db.add(ProbeNonce(probe=probe, nonce=nonce, ts=now))
+    try:
+        db.flush()
+    except IntegrityError:  # otra petición con el mismo nonce al mismo tiempo
+        db.rollback()
+        raise HTTPException(401, "nonce repetido") from None
+    return probe, cuerpo
+
+
+def _estado(db: Session, probe: str) -> ProbeState:
+    row = db.get(ProbeState, probe) or ProbeState(name=probe, heartbeat={}, rejected=0)
+    db.add(row)
+    return row
+
+
+@router.get("/objetivos")
+def objetivos(fragmento: int = 0, auth: tuple[str, bytes] = Depends(sonda_v2), db: Session = Depends(get_db)):
+    probe, _ = auth
+    cfg = get_settings()
+    lote = sondas.lote(db, probe, fragmento)
+    return JSONResponse({
+        "lote": [{"id": svc.id, "slug": svc.slug, "url": svc.url, "hosts": sondas.hosts_permitidos(svc.url)}
+                 for svc in lote],
+        "limite_subsolicitudes": sondas.SUBSOLICITUDES_REVISION, "concurrencia": 4,
+        "timeout_ms": int(min(cfg.check_timeout_seconds, 8) * 1000), "plazo_ms": 25_000,
+    }, headers=NO_STORE)
+
+
+def _parse(modelo, cuerpo: bytes):
+    try:
+        return modelo.model_validate_json(cuerpo)
+    except ValidationError:
+        raise HTTPException(422, "cuerpo inválido") from None
+
+
+@router.post("/resultados")
+def resultados(auth: tuple[str, bytes] = Depends(sonda_v2), db: Session = Depends(get_db)):
+    probe, cuerpo = auth
+    data = _parse(Lote, cuerpo)
+    cfg = get_settings()
+    now = utcnow()
+    if db.get(ProbeBatch, (probe, data.lote_id)) is not None:
+        return JSONResponse({"guardados": 0, "rechazados": 0, "duplicado": True}, headers=NO_STORE)
+    permitidos = sondas.alcance_ids(db).get(probe, set())
+    max_edad = timedelta(seconds=cfg.probe_max_age_seconds)
+    guardados = rechazados = 0
+    vistos: set[int] = set()
+    for r in data.resultados:
+        medido = aware(r.medido_en)
+        edad = now - medido
+        if (r.service_id not in permitidos or r.kind not in KINDS or r.service_id in vistos
+                or edad > max_edad or edad < -timedelta(seconds=60)):
+            rechazados += 1
+            continue
+        vistos.add(r.service_id)
+        db.add(Check(service_id=r.service_id, region=probe, ts=min(medido, now), kind=r.kind,
+                     status_code=r.status_code, latency_ms=r.latency_ms if r.kind not in FAIL_KINDS else None,
+                     detail=r.detail[:200]))
+        guardados += 1
+    db.add(ProbeBatch(probe=probe, batch_id=data.lote_id, received_at=now, saved=guardados, rejected=rechazados))
+    st = _estado(db, probe)
+    st.rejected = (st.rejected or 0) + rechazados
+    if guardados:
+        st.last_results_at = now
+        # Solo las mediciones válidas mantienen viva a la sonda para el motor (un latido no basta).
+        reg = db.get(Region, probe) or Region(name=probe)
+        reg.last_seen_at = now
+        db.add(reg)
+    try:
+        db.flush()
+    except IntegrityError:  # el mismo lote llegó dos veces al mismo tiempo
+        db.rollback()
+        return JSONResponse({"guardados": 0, "rechazados": 0, "duplicado": True}, headers=NO_STORE)
+    if rechazados:
+        log.info("sonda %s: %d mediciones rechazadas en el lote", probe, rechazados)
+    return JSONResponse({"guardados": guardados, "rechazados": rechazados, "duplicado": False}, headers=NO_STORE)
+
+
+@router.post("/latido")
+def latido(auth: tuple[str, bytes] = Depends(sonda_v2), db: Session = Depends(get_db)):
+    probe, cuerpo = auth
+    data = _parse(Latido, cuerpo)
+    st = _estado(db, probe)
+    st.last_heartbeat_at = utcnow()
+    st.heartbeat = data.model_dump()
+    return JSONResponse({"ok": True}, headers=NO_STORE)

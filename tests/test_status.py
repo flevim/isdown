@@ -142,8 +142,8 @@ def test_oficial_mayor_es_caido_y_menor_solo_informa():
         regions(s, "santiago")
         checks(s, a, "santiago", ["ok"] * 3)
         checks(s, b, "santiago", ["ok"] * 3)
-        s.add(OfficialStatus(service_id=a.id, indicator="major", description="API caída"))
-        s.add(OfficialStatus(service_id=b.id, indicator="minor", description="Una ciudad con problemas"))
+        s.add(OfficialStatus(service_id=a.id, indicator="major", description="API caída", fetched_at=utcnow()))
+        s.add(OfficialStatus(service_id=b.id, indicator="minor", description="Una ciudad con problemas", fetched_at=utcnow()))
         status.run(s)
         assert state_of(s, a).state == "caido"
         sb = state_of(s, b)
@@ -187,12 +187,12 @@ def test_incidente_se_cierra_tras_minutos_sano():
             checks(s, svc, r, ["ok"] * 3, now=t0 + timedelta(minutes=1))
         status.run(s, t0 + timedelta(minutes=1, seconds=10))
         assert s.query(Incident).one().ended_at is None  # aún no pasan 5 min
-        for r in s.query(Region):
-            r.last_seen_at = t0 + timedelta(minutes=7)
-        s.query(Check).delete()
-        for r in ("santiago", "saopaulo"):
-            checks(s, svc, r, ["ok"] * 3, now=t0 + timedelta(minutes=7))
-        status.run(s, t0 + timedelta(minutes=7))
+        for minuto in range(2, 8):
+            momento = t0 + timedelta(minutes=minuto, seconds=10)
+            for r in s.query(Region):
+                r.last_seen_at = momento
+                checks(s, svc, r.name, ["ok"], now=momento)
+            status.run(s, momento)
         inc = s.query(Incident).one()
         assert inc.ended_at is not None and inc.timeline[-1]["estado"] == "operativo"
         # Línea de tiempo en palabras simples: empezó, se confirmó, volvió a responder y se cerró.
@@ -246,7 +246,7 @@ def test_proveedor_caido_oficialmente_es_causa():
         aws = mk_service(s, "aws", provider_key="aws")
         checks(s, aws, "santiago", ["ok"] * 3)
         checks(s, aws, "saopaulo", ["ok"] * 3)
-        s.add(OfficialStatus(service_id=aws.id, indicator="major"))
+        s.add(OfficialStatus(service_id=aws.id, indicator="major", fetched_at=utcnow()))
         svc = mk_service(s, "tienda")
         seen_ok(s, svc)
         s.add(Dependency(service_id=svc.id, kind="hosting", provider_key="aws"))

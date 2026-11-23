@@ -7,11 +7,11 @@
 <section class="board">
 {% if incidents %}
 <div class="table-wrap"><table>
-  <thead><tr><th scope="col">Servicio</th><th scope="col">Inicio</th><th scope="col">Duración</th><th scope="col">Resumen</th><th scope="col" class="state">Peor estado</th></tr></thead>
+  <thead><tr><th scope="col">Servicio</th><th scope="col">Inicio (Chile)</th><th scope="col">Duración observada</th><th scope="col">Resumen</th><th scope="col" class="state">Peor estado</th></tr></thead>
   <tbody>{% for i in incidents %}
-    <tr class="row-{{ i.peak_state }}"><td><a href="/s/{{ i.service.slug }}">{{ i.service.name }}</a></td><td>{{ i.started_at|fecha }}</td>
-      <td>{% if i.ended_at %}{{ ((i.ended_at - i.started_at).total_seconds() // 60)|int }} min{% else %}<strong>en curso</strong>{% endif %}</td>
-      <td class="meta">{% if i.timeline and i.timeline|length > 1 %}<details><summary>{{ i.summary }}</summary>{{ timeline(i) }}</details>{% else %}{{ i.summary }}{% endif %}</td><td class="state">{{ state_text(i.peak_state) }}</td></tr>
+    <tr class="row-{{ i.peak_state }}"><td><a href="/s/{{ i.service.slug }}">{{ i.service.name }}</a>{% if i.scope == 'pagos' %} · Pagos{% endif %}</td><td>{{ i.started_at|hora_cl }}</td>
+      <td>{% if i.ended_at %}{{ duracion_incidente(i) }}{% elif recuperacion_incidente(i) %}<strong>Verificando recuperación</strong>{% else %}<strong>Seguimiento en curso</strong>{% endif %}</td>
+      <td class="meta">{% if i.timeline and i.timeline|length > 1 %}<details><summary>{{ i.summary }}</summary>{{ timeline(i) }}</details>{% else %}{{ i.summary }}{% endif %}<a href="/incidentes/{{ i.id }}">Ver y compartir</a></td><td class="state">{{ state_text(i.peak_state) }}</td></tr>
   {% endfor %}</tbody>
 </table></div>
 {% else %}<p class="plate plate--calm">Sin incidentes registrados.</p>{% endif %}

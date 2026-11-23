@@ -76,6 +76,56 @@ class OfficialStatus(Base):
     error: Mapped[str] = mapped_column(String(300), default="")
 
 
+class PaymentStatus(Base):
+    """Última lectura válida de la fuente oficial de una pasarela de pago."""
+    __tablename__ = "payment_status"
+    service_id: Mapped[int] = mapped_column(ForeignKey("services.id", ondelete="CASCADE"), primary_key=True)
+    fetched_at: Mapped[datetime] = mapped_column(TZ)
+    components: Mapped[dict] = mapped_column(JSON)
+    active: Mapped[list] = mapped_column(JSON)
+    recent: Mapped[list] = mapped_column(JSON)
+
+
+class PilotStore(Base):
+    """Tienda inscrita voluntariamente para compartir conteos de Webpay Plus."""
+    __tablename__ = "pilot_stores"
+    slug: Mapped[str] = mapped_column(String(64), primary_key=True)
+    integration: Mapped[str] = mapped_column(String(100))
+    token_hash: Mapped[str | None] = mapped_column(String(64), nullable=True)
+
+
+class PilotPaymentWindow(Base):
+    __tablename__ = "pilot_payment_windows"
+    __table_args__ = (Index("ix_pilot_payment_window_start", "started_at"),)
+    store_slug: Mapped[str] = mapped_column(ForeignKey("pilot_stores.slug", ondelete="CASCADE"), primary_key=True)
+    started_at: Mapped[datetime] = mapped_column(TZ, primary_key=True)
+    stage: Mapped[str] = mapped_column(String(20), primary_key=True)
+    attempts: Mapped[int] = mapped_column(Integer)
+    technical_errors: Mapped[int] = mapped_column(Integer)
+    declined: Mapped[int] = mapped_column(Integer)
+    pending: Mapped[int] = mapped_column(Integer)
+    revision: Mapped[int] = mapped_column(Integer)
+
+
+class PaymentNoticeObservation(Base):
+    __tablename__ = "payment_notice_observations"
+    service_id: Mapped[int] = mapped_column(ForeignKey("services.id", ondelete="CASCADE"), primary_key=True)
+    external_id: Mapped[str] = mapped_column(String(100), primary_key=True)
+    published_at: Mapped[datetime | None] = mapped_column(TZ, nullable=True)
+    first_seen_at: Mapped[datetime] = mapped_column(TZ)
+    title: Mapped[str] = mapped_column(String(240))
+    url: Mapped[str] = mapped_column(String(300))
+
+
+class PilotPaymentSignal(Base):
+    __tablename__ = "pilot_payment_signals"
+    ended_at: Mapped[datetime] = mapped_column(TZ, primary_key=True)
+    stage: Mapped[str] = mapped_column(String(20), primary_key=True)
+    detected_at: Mapped[datetime] = mapped_column(TZ)
+    diagnosis: Mapped[str] = mapped_column(String(120))
+    stores: Mapped[int] = mapped_column(Integer)
+
+
 class Dependency(Base):
     """De qué proveedor depende un servicio (DNS, CDN, alojamiento)."""
     __tablename__ = "dependencies"
@@ -109,11 +159,43 @@ class Incident(Base):
     service_id: Mapped[int] = mapped_column(ForeignKey("services.id", ondelete="CASCADE"))
     started_at: Mapped[datetime] = mapped_column(TZ, default=utcnow, index=True)
     ended_at: Mapped[datetime | None] = mapped_column(TZ, nullable=True)
+    recovered_at: Mapped[datetime | None] = mapped_column(TZ, nullable=True)
+    scope: Mapped[str | None] = mapped_column(String(16), nullable=True)  # pagos | sitio (NULL)
+    alert_ready_at: Mapped[datetime | None] = mapped_column(TZ, nullable=True)
+    alert_checked_at: Mapped[datetime | None] = mapped_column(TZ, nullable=True)
+    alert_source: Mapped[str | None] = mapped_column(String(16), nullable=True)  # oficial | sondas
     peak_state: Mapped[str] = mapped_column(String(20))
     cause_provider: Mapped[str | None] = mapped_column(String(40), nullable=True)
     summary: Mapped[str] = mapped_column(Text, default="")
     timeline: Mapped[list] = mapped_column(JSON, default=list)  # [{ts, estado, texto}]
     service: Mapped[Service] = relationship()
+
+
+class TelegramFollow(Base):
+    __tablename__ = "telegram_follows"
+    __table_args__ = (Index("ix_telegram_follow_service", "service_id"),)
+    chat_id: Mapped[str] = mapped_column(String(20), primary_key=True)
+    service_id: Mapped[int] = mapped_column(ForeignKey("services.id", ondelete="CASCADE"), primary_key=True)
+    created_at: Mapped[datetime] = mapped_column(TZ, default=utcnow)
+
+
+class TelegramDelivery(Base):
+    __tablename__ = "telegram_deliveries"
+    incident_id: Mapped[int] = mapped_column(ForeignKey("incidents.id", ondelete="CASCADE"), primary_key=True)
+    chat_id: Mapped[str] = mapped_column(String(20), primary_key=True)
+    opened_at: Mapped[datetime | None] = mapped_column(TZ, nullable=True)
+    closed_at: Mapped[datetime | None] = mapped_column(TZ, nullable=True)
+    retry_at: Mapped[datetime | None] = mapped_column(TZ, nullable=True)
+
+
+class Correction(Base):
+    __tablename__ = "corrections"
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    service_id: Mapped[int | None] = mapped_column(ForeignKey("services.id", ondelete="SET NULL"), nullable=True)
+    incident_id: Mapped[int | None] = mapped_column(ForeignKey("incidents.id", ondelete="SET NULL"), nullable=True)
+    ts: Mapped[datetime] = mapped_column(TZ, default=utcnow, index=True)
+    ip_hash: Mapped[str] = mapped_column(String(64), index=True)
+    text: Mapped[str] = mapped_column(String(400))
 
 
 class Report(Base):
@@ -154,3 +236,31 @@ class ExternalSignal(Base):
     detail: Mapped[str] = mapped_column(String(300), default="")
     url: Mapped[str] = mapped_column(String(300), default="")
     fetched_at: Mapped[datetime] = mapped_column(TZ, default=utcnow)
+
+
+class ProbeState(Base):
+    """Salud de una sonda v2 (latido y última ingesta). Las mediciones van en Check."""
+    __tablename__ = "probe_states"
+    name: Mapped[str] = mapped_column(String(40), primary_key=True)
+    last_heartbeat_at: Mapped[datetime | None] = mapped_column(TZ, nullable=True)
+    last_results_at: Mapped[datetime | None] = mapped_column(TZ, nullable=True)
+    heartbeat: Mapped[dict] = mapped_column(JSON, default=dict)  # estado, revisados, subsolicitudes, error, colo
+    rejected: Mapped[int] = mapped_column(Integer, default=0)    # mediciones rechazadas (acumulado)
+
+
+class ProbeNonce(Base):
+    """Nonces ya usados por una sonda v2 (protección contra replay; se borran a los 15 min)."""
+    __tablename__ = "probe_nonces"
+    probe: Mapped[str] = mapped_column(String(40), primary_key=True)
+    nonce: Mapped[str] = mapped_column(String(64), primary_key=True)
+    ts: Mapped[datetime] = mapped_column(TZ, default=utcnow, index=True)
+
+
+class ProbeBatch(Base):
+    """Lotes de resultados ya recibidos (idempotencia; se borran junto con las revisiones)."""
+    __tablename__ = "probe_batches"
+    probe: Mapped[str] = mapped_column(String(40), primary_key=True)
+    batch_id: Mapped[str] = mapped_column(String(64), primary_key=True)
+    received_at: Mapped[datetime] = mapped_column(TZ, default=utcnow, index=True)
+    saved: Mapped[int] = mapped_column(Integer, default=0)
+    rejected: Mapped[int] = mapped_column(Integer, default=0)

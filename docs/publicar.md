@@ -27,6 +27,12 @@ para verificar identidad.
    Busca `"chat":{"id":` y anota ese número: es tu **chat id**.
 4. Guarda ambos: van en `PULSO_TELEGRAM_BOT_TOKEN` y `PULSO_TELEGRAM_CHAT_ID`.
 
+Para habilitar «Seguir por Telegram» en las fichas, define también `PULSO_TELEGRAM_BOT_USERNAME`
+con el nombre del mismo bot, por ejemplo `PulsoAlertsBot`. El programador lee los comandos con
+`getUpdates`, así que ese bot debe estar libre de webhooks y de otros procesos que lean la misma cola.
+`/mis_servicios` permite dar de baja servicios individuales y `/parar` cancela todo. Si dos sondas
+comparten red de salida, asígnales la misma etiqueta en `PULSO_ALERT_PROBE_NETWORKS`.
+
 ## 2. Servidor central en Oracle Cloud
 
 1. Crea la cuenta en https://www.oracle.com/cloud/free/ y elige **Chile Central (Santiago)** como

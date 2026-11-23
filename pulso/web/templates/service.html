@@ -2,28 +2,32 @@
 {% from "_state.html" import state_text %}
 {% from "_timeline.html" import timeline %}
 {% from "_mapa_cl.html" import mapa_cl %}
-{% block title %}¿Está caído {{ svc.name }}? Estado actual y reportes | isdown{% endblock %}
-{% block description %}¿{{ svc.name }} no funciona? Estado en tiempo real de {{ svc.name }} medido desde varias ubicaciones, reportes de usuarios, página oficial y posibles causas.{% endblock %}
-{% block og_title %}{{ svc.name }}: {{ LABELS[state] }}{% if st and state != 'desconocido' %} {{ st.since|hace }}{% endif %} | isdown{% endblock %}
-{% block og_image %}{{ PUBLIC_URL }}/og/{{ svc.slug }}.png?e={{ state }}{% if st %}&amp;t={{ st.since.timestamp()|int }}{% endif %}{% endblock %}
+{% block title %}{% if pago %}¿Está caído {{ pago.nombre }}? Estado de pagos en Chile{% else %}¿Está caído {{ svc.name }}? Estado actual y reportes{% endif %} | isdown{% endblock %}
+{% block description %}{% if pago %}Estado del procesamiento de pagos de {{ pago.nombre }}, incidentes del proveedor y reportes de usuarios.{% else %}¿{{ svc.name }} no funciona? Estado en tiempo real de {{ svc.name }} medido desde varias ubicaciones, reportes de usuarios, página oficial y posibles causas.{% endif %}{% endblock %}
+{% block og_title %}{% if pago %}{{ pago.nombre }} · {{ pago.resumen }}{% else %}{{ svc.name }}: {{ LABELS[state] }}{% if st and state != 'desconocido' %} {{ st.since|hace }}{% endif %}{% endif %} | isdown{% endblock %}
+{% block og_image %}{{ PUBLIC_URL }}/og/{{ svc.slug }}.png?e={{ pago.tono if pago else state }}{% if pago and pago.consultada %}&amp;t={{ pago.consultada.timestamp()|int }}{% elif not pago and st %}&amp;t={{ st.since.timestamp()|int }}{% endif %}{% endblock %}
 {% block content %}
+{% if pago %}
+  {% include "_pago_detalle.html" %}
+{% else %}
 <p class="crumb"><a href="/servicios">Todos los servicios</a></p>
 <p class="kicker kicker--{{ state }}"><span class="live-dot" aria-hidden="true"></span>En vivo · {{ hora }} · ¿Está caído {{ svc.name }}?</p>
 <h1 class="headline">{{ titular }}</h1>
-{% if st and st.reasons %}<p class="lead">{{ st.reasons|join(' ') }}</p>{% endif %}
-<div class="refresh">
-  <a href="" class="btn btn--quiet" data-actualizar>Actualizar</a>
-  <button type="button" class="btn btn--quiet" data-fijar="{{ svc.slug }}" data-nombre="{{ svc.name }}" aria-pressed="false" hidden>Fijar</button>
-  <button type="button" class="btn btn--quiet" data-compartir data-titulo="¿Está caído {{ svc.name }}?" hidden>Compartir</button>
-  <p class="meta">Sitio revisado: <a href="{{ svc.url }}" rel="nofollow noopener" target="_blank">{{ svc.url }}</a>{% if official_url(svc.statuspage) %}<br>Página de estado oficial: <a href="{{ official_url(svc.statuspage) }}" rel="nofollow noopener" target="_blank">{{ official_url(svc.statuspage) }}</a>{% endif %}</p>
-</div>
+{% if st and st.reasons and (state != 'desconocido' or st.state == state) %}<p class="lead">{{ st.reasons|join(' ') }}</p>{% endif %}
+{% include "_servicio_acciones.html" %}
+{% endif %}
+{% if cobertura %}{% include "_cobertura_externa.html" %}{% endif %}
 
 <div class="answer">
-  <section class="answer__plate row-{{ state }}" data-slug="{{ svc.slug }}" aria-label="Estado actual">
+  <section class="answer__plate row-{{ state }}" data-slug="{{ svc.slug }}" aria-label="{{ 'Mediciones y reportes del sitio web' if pago else 'Estado actual' }}">
     <div>
+      {% if pago %}<h2 class="pago-etiqueta">Estado general del sitio</h2>{% endif %}
       {{ state_text(state) }}
-      {% if st %}<p class="since">desde {{ st.since|hace }}</p>{% endif %}
+      {% if st and st.state == state and state != 'desconocido' %}<p class="since">desde {{ st.since|hace }}</p>{% endif %}
     </div>
+    <p class="since">{% if evidence.probes %}Mediciones web recientes desde {{ evidence.probes }} de {{ evidence.possible }} ubicaciones activas.{% if evidence.probes == 1 %} Cobertura limitada.{% endif %}{% else %}Sin mediciones web recientes.{% endif %}
+      {% if not pago and official %}{% if evidence.source_fresh %} Fuente oficial leída {{ official.fetched_at|hora_cl }} (Chile).{% else %} Fuente oficial sin lectura reciente.{% endif %}{% endif %}
+      {% if evidence.reports %} {{ evidence.reports }} reportes recientes de visitantes.{% endif %}</p>
     <dl class="plate-stats">
       <div><dt>Disponibilidad 24 h</dt><dd>{% if uptime is not none %}{{ '%.2f'|format(uptime)|replace('.', ',') }} %{% else %}—{% endif %}</dd></div>
       <div><dt>Respuesta</dt><dd>{% if latencia %}{{ latencia }} ms{% else %}—{% endif %}</dd></div>
@@ -63,8 +67,9 @@
 
 {% if ultimo %}
 <section class="panel" aria-labelledby="h-paso">
-  <h2 id="h-paso">{{ 'Lo que está pasando' if not ultimo.ended_at else 'Lo que pasó' }}</h2>
-  <p class="meta">{% if ultimo.ended_at %}Duró {{ ((ultimo.ended_at - ultimo.started_at).total_seconds() // 60)|int }} min, el {{ ultimo.started_at|hora_cl }}.{% else %}Empezó a las {{ ultimo.started_at|hora_cl }} (hora de Chile).{% endif %}</p>
+  <h2 id="h-paso">{{ 'Lo que pasó' if ultimo.ended_at else 'Lo que está pasando' }}{% if pago %} · {{ 'Pagos' if ultimo.scope == 'pagos' else 'Sitio web' }}{% endif %}</h2>
+  <p class="meta">{% if ultimo.ended_at %}Duración observada: {{ duracion_incidente(ultimo) }}.{% else %}Inicio detectado {{ ultimo.started_at|hora_cl }} (hora de Chile).{% endif %}</p>
+  <a href="/incidentes/{{ ultimo.id }}">Ver y compartir incidente</a>
   {{ timeline(ultimo) }}
 </section>
 {% endif %}
@@ -139,10 +144,12 @@
 {% if official %}
 <section class="panel" aria-labelledby="h-oficial">
   <h2 id="h-oficial">Página de estado oficial</h2>
+  {% if evidence.source_fresh %}
   <p><strong>{{ {'none': 'Sin problemas informados', 'minor': 'Problemas parciales', 'major': 'Falla mayor', 'critical': 'Falla crítica', 'maintenance': 'Mantenimiento'}.get(official.indicator, official.indicator) }}</strong></p>
   {% if official.description %}<p>{{ official.description }}</p>{% endif %}
   {% if official.incidents %}<ul>{% for i in official.incidents %}<li><a href="{{ i.url }}" rel="nofollow noopener" target="_blank">{{ i.titulo }}</a> <span class="meta">({{ i.estado }})</span></li>{% endfor %}</ul>{% endif %}
-  <p class="meta">Leída {{ official.fetched_at|hace }}{% if official_url(svc.statuspage) %} desde <a href="{{ official_url(svc.statuspage) }}" rel="nofollow noopener" target="_blank">{{ official_url(svc.statuspage) }}</a>{% endif %}.</p>
+  {% else %}<p>Fuente oficial sin lectura reciente.</p>{% endif %}
+  <p class="meta">{% if official.fetched_at %}Última lectura válida {{ official.fetched_at|hora_cl }} (Chile).{% endif %}{% if official_url(svc.statuspage) %} <a href="{{ official_url(svc.statuspage) }}" rel="nofollow noopener">Ver fuente oficial</a>.{% endif %}</p>
 </section>
 {% endif %}
 
@@ -183,7 +190,7 @@
   <table>
     <thead><tr><th scope="col">Inicio</th><th scope="col">Peor estado</th><th scope="col">Duración</th><th scope="col">Posible causa</th></tr></thead>
     <tbody>{% for i in incidents %}
-      <tr><td>{{ i.started_at|fecha }}</td><td>{{ LABELS[i.peak_state] }}</td><td>{% if i.ended_at %}{{ ((i.ended_at - i.started_at).total_seconds() // 60)|int }} min{% else %}<strong>en curso</strong>{% endif %}</td><td>{% if i.cause_provider %}{{ provider_name(i.cause_provider) }}{% endif %}</td></tr>
+      <tr><td><a href="/incidentes/{{ i.id }}">{{ i.started_at|hora_cl }}</a></td><td>{% if pago %}{{ 'Pagos' if i.scope == 'pagos' else 'Sitio web' }} · {% endif %}{{ LABELS[i.peak_state] }}</td><td>{% if i.ended_at %}{{ duracion_incidente(i) }}{% else %}<strong>Seguimiento en curso</strong>{% endif %}</td><td>{% if i.cause_provider %}{{ provider_name(i.cause_provider) }}{% endif %}</td></tr>
     {% endfor %}</tbody>
   </table>
   </div>

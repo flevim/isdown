@@ -21,16 +21,16 @@ from urllib.parse import parse_qs, urlencode, urlsplit
 
 from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import HTMLResponse, RedirectResponse
-from datetime import timedelta
+from datetime import datetime, timedelta
 
-from sqlalchemy import select, update
+from sqlalchemy import delete, select, update
 from sqlalchemy.orm import Session
 
-from .. import catalog
+from .. import catalog, piloto_pagos
+from ..avisos_tempranos import CHILE
 from ..config import get_settings
 from ..db import get_db, utcnow
-from ..models import Report, Service, ServiceState
-from .. import reportes
+from ..models import Correction, PaymentNoticeObservation, PilotPaymentSignal, Report, Service, ServiceState
 
 log = logging.getLogger("pulso.admin")
 router = APIRouter(prefix="/admin")
@@ -266,7 +266,44 @@ def textos(request: Request, sess: dict = Depends(require_admin), db: Session = 
     rows = db.execute(select(Report, Service).join(Service, Service.id == Report.service_id)
                       .where(Report.texto.is_not(None), Report.ts >= utcnow() - timedelta(days=7))
                       .order_by(Report.ts.desc()).limit(300)).all()
-    return _page(request, "admin_reportes.html", {"rows": rows, "csrf": sess["csrf"], "etiqueta": reportes.etiqueta})
+    corrections = db.execute(select(Correction, Service).outerjoin(Service, Service.id == Correction.service_id)
+                             .order_by(Correction.ts.desc()).limit(300)).all()
+    return _page(request, "admin_reportes.html", {"rows": rows, "corrections": corrections, "csrf": sess["csrf"]})
+
+
+@router.post("/correcciones/{correction_id}/borrar")
+async def borrar_correccion(request: Request, correction_id: int, sess: dict = Depends(require_admin),
+                           db: Session = Depends(get_db)):
+    await read_form(request, sess)
+    if 0 < correction_id <= 2_147_483_647:
+        db.execute(delete(Correction).where(Correction.id == correction_id))
+    return RedirectResponse("/admin/reportes#correcciones", status_code=303)
+
+
+@router.get("/piloto-pagos", response_class=HTMLResponse)
+def ver_piloto_pagos(request: Request, hasta: str = "", comparar: str = "", _sess: dict = Depends(require_admin),
+                     db: Session = Depends(get_db)):
+    ahora = utcnow()
+
+    def interpretar(valor: str) -> datetime:
+        fecha = datetime.fromisoformat(valor)
+        return fecha.replace(tzinfo=CHILE) if fecha.tzinfo is None else fecha
+
+    try:
+        fin = piloto_pagos.fin_de_bloque(interpretar(hasta) if hasta else ahora - timedelta(minutes=1))
+        referencia = piloto_pagos.fin_de_bloque(interpretar(comparar)) if comparar else None
+        if fin > ahora or (referencia and referencia > fin - timedelta(minutes=15)):
+            raise ValueError
+    except (OverflowError, ValueError) as exc:
+        raise HTTPException(422, "Elige una fecha pasada y una referencia que termine al menos 15 minutos antes") from exc
+    avisos = db.scalars(select(PaymentNoticeObservation).order_by(PaymentNoticeObservation.first_seen_at.desc())
+                        .limit(20)).all()
+    senales = db.scalars(select(PilotPaymentSignal).order_by(PilotPaymentSignal.detected_at.desc()).limit(20)).all()
+    return _page(request, "admin_piloto_pagos.html", {
+        "fin": fin, "inicio": fin - timedelta(minutes=15), "hasta": fin.astimezone(CHILE).strftime("%Y-%m-%dT%H:%M"),
+        "comparar": comparar, "operaciones": piloto_pagos.diagnosticar(db, fin, referencia),
+        "avisos": avisos, "senales": senales, "etapas": piloto_pagos.ETAPAS,
+    })
 
 
 @router.post("/reportes/{rid}/borrar")

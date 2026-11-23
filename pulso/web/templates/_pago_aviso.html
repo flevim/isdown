@@ -1,0 +1,26 @@
+{% macro aviso_pago(aviso, proveedor, sin_novedades=false) %}
+<article class="pago-aviso" id="aviso-{{ aviso.id }}">
+  <p class="meta pago-etiqueta">{{ aviso.etiqueta }} · {{ aviso.alcance }}</p>
+  <h3>{{ aviso.titulo }}</h3>
+  <p class="pago-alcance">{{ aviso.funciones|join(' · ') }}</p>
+  {% if aviso.novedades %}<p class="pago-mensaje">{{ aviso.novedades[0].texto }}</p>{% endif %}
+  <p class="meta">
+    <a href="{{ aviso.url }}" rel="noopener">Aviso oficial de {{ proveedor }}</a>
+    {% if sin_novedades %} · Última novedad {{ (aviso.actualizado or aviso.publicado)|hora_cl }} (hora de Chile)
+    {% else %}
+      {% if aviso.desde %} · Primer aviso {{ aviso.desde|hora_cl }}{% endif %}
+      {% if aviso.actualizado and aviso.actualizado != aviso.desde %} · Actualizado {{ aviso.actualizado|hora_cl }}{% endif %}
+    {% endif %}
+  </p>
+  {% if aviso.novedades|length > 1 %}
+  <details class="pago-novedades">
+    <summary>Ver actualizaciones de este aviso</summary>
+    <ol>
+      {% for novedad in aviso.novedades[1:] %}
+      <li><p class="meta">{{ novedad.fecha|hora_cl }} · {{ novedad.estado }}</p><p>{{ novedad.texto }}</p></li>
+      {% endfor %}
+    </ol>
+  </details>
+  {% endif %}
+</article>
+{% endmacro %}

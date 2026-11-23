@@ -13,6 +13,8 @@
 <p>Cualquiera puede avisar que tiene problemas. Son anónimos: no guardamos la dirección IP (solo una huella que cambia cada día para evitar abusos) ni usamos cookies.</p>
 <h2>4. Mapa de dependencias</h2>
 <p>Averiguamos qué proveedores usa cada servicio (DNS, red de entrega, alojamiento). Si varios servicios que dependen del mismo proveedor fallan a la vez, lo mostramos como posible causa común.</p>
+<h2>Cobertura de prensa</h2>
+<p>En algunos servicios enlazamos noticias recientes sobre fallas, con el medio y la hora de publicación en Chile. La cobertura sirve para contrastar lo que informa el proveedor y nuestras mediciones. El estado se calcula con las señales descritas arriba.</p>
 <h2>Cómo decidimos el estado</h2>
 <ul>
   <li><strong>Caído</strong>: no responde desde al menos dos ubicaciones (y la mitad de las activas), o la empresa declara una falla mayor.</li>
@@ -22,6 +24,10 @@
   <li><strong>Sin datos</strong>: no tenemos mediciones, o el sitio bloquea a las sondas de forma permanente.</li>
 </ul>
 <p>Un sitio que responde «acceso denegado» a nuestras sondas (muchos bancos lo hacen), o una página anti-robots aunque venga con un código de error (por ejemplo, la página «temporalmente no disponible» que Amazon y Prime Video muestran solo a programas automáticos), <strong>no</strong> se considera caído: está respondiendo. En esos casos dependemos de los reportes de las personas y de la página oficial para detectar una falla real.</p>
+<h2>Cuándo enviamos un aviso</h2>
+<p>En pagos, si un aviso lleva al menos 24 horas sin novedades y el proveedor marca como operativos todos los componentes asociados, lo mostramos en la ficha como abierto sin novedades. Su última actualización se distingue de la hora en que leímos la fuente.</p>
+<p>El historial conserva las interrupciones breves. Para avisar por Telegram pedimos mediciones nuevas que sostengan la falla durante al menos {{ alert_minutes }} min desde dos redes, o confirmación reciente de una falla mayor o crítica por el proveedor. En pagos, el aviso oficial debe afectar al componente principal que vigilamos.</p>
+<p>La duración observada va desde que detectamos el problema hasta que vimos la recuperación. Mostramos por separado cuándo se confirmó el cierre y solo enviamos un aviso de recuperación si antes enviamos el de caída.</p>
 <h2>Límites</h2>
 <ul>
   <li>Medimos la página de inicio: puede funcionar y aun así fallar el inicio de sesión, los pagos o la app.</li>

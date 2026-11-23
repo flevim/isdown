@@ -15,6 +15,9 @@ os.environ["PULSO_IODA_ENABLED"] = "false"
 os.environ["PULSO_CLOUDFLARE_RADAR_TOKEN"] = ""
 os.environ["PULSO_TELEGRAM_BOT_TOKEN"] = ""  # nunca enviar avisos reales desde las pruebas
 os.environ["PULSO_TELEGRAM_CHAT_ID"] = ""
+os.environ["PULSO_TELEGRAM_BOT_USERNAME"] = ""
+os.environ["PULSO_ALERT_PROBE_NETWORKS"] = "{}"
+os.environ["PULSO_INCIDENT_ALERT_MINUTES"] = "5"
 os.environ["PULSO_DATABASE_URL"] = os.environ.get("PULSO_TEST_DATABASE_URL", "sqlite:///./.pruebas.db")
 os.environ["PULSO_PUBLIC_URL"] = "http://testserver"
 

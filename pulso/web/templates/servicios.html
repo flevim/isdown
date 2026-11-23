@@ -8,6 +8,7 @@
     <p class="live">Estado en tiempo real de {{ total }} servicios, medido desde {{ regions|length }} {{ 'ubicación' if regions|length == 1 else 'ubicaciones' }}{% if regions %} ({{ regions|map(attribute='name')|join(', ') }}){% endif %}.</p>
     <div class="refresh">
       <a href="" class="btn btn--quiet" data-actualizar>Actualizar</a>
+      {% if cats %}<a href="#directorio" class="btn btn--quiet">Ir al directorio</a>{% endif %}
       <p class="meta" data-actualizado>Se actualiza solo cada minuto.</p>
     </div>
   </div>
@@ -53,5 +54,5 @@
 <p class="plate plate--calm">No encontramos «{{ q }}». isdown aún no vigila ese servicio.</p>
 {% endif %}
 
-{% include "_board.html" %}
+{% if cats %}<div id="directorio">{% include "_board.html" %}</div>{% endif %}
 {% endblock %}

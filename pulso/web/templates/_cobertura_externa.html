@@ -1,0 +1,11 @@
+<section class="panel" id="cobertura-externa" aria-labelledby="h-cobertura-externa">
+  <h2 id="h-cobertura-externa">Cobertura de prensa reciente</h2>
+  <ul class="pago-alertas">
+    {% for nota in cobertura %}
+    <li>
+      <a href="{{ nota.url }}" rel="noopener">{{ nota.titulo }}</a>
+      <span class="meta">{{ nota.medio }} · <time datetime="{{ nota.publicado }}">{{ nota.publicado|hora_cl }}</time> (hora de Chile)</span>
+    </li>
+    {% endfor %}
+  </ul>
+</section>

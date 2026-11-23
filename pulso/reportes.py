@@ -16,6 +16,9 @@ ETIQUETAS = {
     "app": "Falla la app del celular",
     "lento": "Muy lento",
     "pagos": "Fallan los pagos",
+    "abrir_pasarela": "No abre la pasarela al pagar",
+    "error_al_pagar": "El pago da error o se rechaza",
+    "sin_confirmacion": "El pago quedó sin confirmación",
     "transferencias": "No puedo transferir",
     "tarjeta": "No pasa la tarjeta",
     "mensajes": "No envía o no llegan mensajes",
@@ -72,6 +75,9 @@ POR_CATEGORIA = {
 }
 
 POR_SERVICIO = {
+    "transbank": ["abrir_pasarela", "error_al_pagar", "sin_confirmacion", "no_carga"],
+    "mercado-pago": ["abrir_pasarela", "error_al_pagar", "sin_confirmacion", "no_carga"],
+    "khipu": ["abrir_pasarela", "error_al_pagar", "sin_confirmacion", "no_carga"],
     "instagram": ["feed", "historias", "reels", "mensajes", "subir", "login"],
     "facebook": ["feed", "mensajes", "subir", "login", "app"],
     "tiktok": ["feed", "reproduccion", "subir", "login", "app"],
@@ -85,6 +91,13 @@ POR_SERVICIO = {
     "claveunica": ["login", "no_carga", "lento"],
     "sii": ["no_carga", "clave_unica", "tramites", "certificados", "boletas"],
 }
+
+
+def acepta(slug: str, categoria: str, tipo: str) -> bool:
+    if tipo in opciones(slug, categoria):
+        return True
+    # Todavía pueden llegar reportes del formulario genérico que estuvo publicado para estas pasarelas.
+    return slug in {"transbank", "mercado-pago", "khipu"} and tipo in POR_CATEGORIA.get(categoria, ())
 
 
 def opciones(slug: str, categoria: str) -> list[str]:

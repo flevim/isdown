@@ -49,7 +49,11 @@ def parse_statuspage(data: dict, base: str) -> dict:
 
 def fetch_statuspage(base: str) -> dict:
     base = base.rstrip("/")
-    return parse_statuspage(_get(base + "/api/v2/summary.json").json(), base)
+    return parse_statuspage(statuspage_json(base, "summary"), base)
+
+
+def statuspage_json(base: str, document: str) -> dict:
+    return _get(f"{base}/api/v2/{document}.json").json()
 
 
 def parse_gcp(items: list) -> dict:

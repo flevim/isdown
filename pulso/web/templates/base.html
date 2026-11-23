@@ -16,8 +16,8 @@
   <meta name="twitter:card" content="summary_large_image">
   {% if noindex %}<meta name="robots" content="noindex, nofollow">{% endif %}
   <link rel="icon" href="/static/favicon.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="/static/estilo.css">
-  <script src="/static/pulso.js" defer></script>
+  <link rel="stylesheet" href="/static/estilo.css?v=incidentes">
+  <script src="/static/pulso.js?v=incidentes" defer></script>
 </head>
 <body>
   {% set path = request.url.path %}
@@ -34,6 +34,7 @@
       {% endif %}
       <nav class="slab__links" aria-label="Principal">
         <a href="/" {% if path == '/' %}aria-current="page"{% endif %}>Ahora</a>
+        <a href="/pagos/chile" {% if path == '/pagos/chile' %}aria-current="page"{% endif %}>Pagos en Chile</a>
         <a href="/servicios" {% if path == '/servicios' %}aria-current="page"{% endif %}>Servicios</a>
         <a href="/incidentes" {% if path == '/incidentes' %}aria-current="page"{% endif %}>Incidentes</a>
         <a href="/metodologia" {% if path == '/metodologia' %}aria-current="page"{% endif %}>Cómo funciona</a>
@@ -62,6 +63,7 @@
   <nav class="thumbbar" aria-label="Accesos rápidos">
     <a href="/" {% if path == '/' %}aria-current="page"{% endif %}>Ahora</a>
     <a href="{{ '/#q' if path == '/' else '#q-top' }}" data-focus="{{ 'q' if path == '/' else 'q-top' }}">Buscar</a>
+    <a href="/pagos/chile" {% if path == '/pagos/chile' %}aria-current="page"{% endif %}>Pagos</a>
     <a href="/servicios" {% if path == '/servicios' %}aria-current="page"{% endif %}>Servicios</a>
     <a href="/incidentes" {% if path == '/incidentes' %}aria-current="page"{% endif %}>Incidentes</a>
   </nav>
