@@ -24,7 +24,7 @@ from sqlalchemy import delete, func, select, text
 from . import avisos, catalog, pagos, piloto_pagos, status
 from .config import get_settings
 from .db import aware, create_all, session_scope, utcnow
-from .models import Aggregate5m, Check, Correction, Dependency, Incident, OfficialStatus, PaymentStatus, ProbeBatch, ProbeNonce, Report, SchedulerRun, Service, TelegramDelivery
+from .models import Aggregate5m, Check, Correction, Dependency, Incident, OfficialStatus, PaymentStatus, EventoDiario, ProbeBatch, ProbeNonce, Report, SchedulerRun, Service, TelegramDelivery, TelegramLink
 from .sources import deps, noticias, official
 
 log = logging.getLogger("pulso.programador")
@@ -203,6 +203,8 @@ def task_retention() -> dict:
         c = s.execute(delete(Report).where(Report.ts < now - timedelta(days=cfg.reports_days))).rowcount
         corrections = s.execute(delete(Correction).where(Correction.ts < now - timedelta(days=cfg.reports_days))).rowcount
         s.execute(delete(ProbeBatch).where(ProbeBatch.received_at < now - timedelta(hours=cfg.raw_checks_hours)))
+        s.execute(delete(TelegramLink).where(TelegramLink.created_at < now - timedelta(days=1)))
+        s.execute(delete(EventoDiario).where(EventoDiario.dia < (now - timedelta(days=400)).strftime("%Y-%m-%d")))
         s.execute(delete(ProbeNonce).where(ProbeNonce.ts < now - timedelta(minutes=15)))
         s.execute(delete(TelegramDelivery).where(TelegramDelivery.incident_id.in_(
             select(Incident.id).where(Incident.ended_at < now - timedelta(days=2)))))

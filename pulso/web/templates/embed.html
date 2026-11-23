@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>{% if e %}Estado de {{ e.nombre }} · isdown{% else %}isdown{% endif %}</title>
+<link rel="stylesheet" href="/static/embed.css?v=1">
+</head>
+<body class="w w--{{ v }} w--{{ tema }}{% if e %} w--{{ e.categoria }}{% endif %}">
+{% if error %}
+<p class="w__error">{{ error }} <a href="{{ PUBLIC }}/" target="_blank" rel="noopener">isdown</a></p>
+{% else %}
+<a class="w__enlace" href="{{ PUBLIC }}{{ e.url }}" target="_blank" rel="noopener" aria-label="Ver la evidencia de {{ e.nombre }} en isdown">
+  <span class="w__nombre">{{ e.nombre }}</span>
+  <span class="w__estado"><span class="w__punto" aria-hidden="true"></span>{{ e.resumen }}</span>
+  {% if v == 'tarjeta' %}
+  {% if e.incidente %}<span class="w__detalle">{{ 'Incidente en pagos' if e.incidente.alcance == 'pagos' else 'Incidente en el sitio web' }} desde las {{ e.incidente.desde|hora_cl }}</span>{% endif %}
+  <span class="w__detalle">{{ (e.motivo or e.aclaracion)|truncate(110) }}</span>
+  {% endif %}
+  <span class="w__pie">{% if e.evidencia.antiguedad_s is not none %}Medido {{ e.evidencia.ultima_medicion|hace }}{% else %}Sin mediciones recientes{% endif %} · Ver evidencia en isdown</span>
+</a>
+{% endif %}
+</body>
+</html>

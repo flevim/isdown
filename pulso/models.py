@@ -264,3 +264,31 @@ class ProbeBatch(Base):
     received_at: Mapped[datetime] = mapped_column(TZ, default=utcnow, index=True)
     saved: Mapped[int] = mapped_column(Integer, default=0)
     rejected: Mapped[int] = mapped_column(Integer, default=0)
+
+
+class TelegramLink(Base):
+    """Vínculo de un solo uso entre la web y el bot: lleva los servicios a seguir. Se guarda solo el
+    hash del token; vence en 15 minutos y se borra con la retención."""
+    __tablename__ = "telegram_links"
+    token_hash: Mapped[str] = mapped_column(String(64), primary_key=True)
+    service_ids: Mapped[list] = mapped_column(JSON, default=list)
+    created_at: Mapped[datetime] = mapped_column(TZ, default=utcnow, index=True)
+    expires_at: Mapped[datetime] = mapped_column(TZ)
+    used_at: Mapped[datetime | None] = mapped_column(TZ, nullable=True)
+
+
+class TelegramChat(Base):
+    """Preferencias de un chat de Telegram: hoy solo la pausa de avisos (sin datos personales)."""
+    __tablename__ = "telegram_chats"
+    chat_id: Mapped[str] = mapped_column(String(20), primary_key=True)
+    paused_at: Mapped[datetime | None] = mapped_column(TZ, nullable=True)
+
+
+class EventoDiario(Base):
+    """Analítica anónima: contadores agregados por día, evento y clave (p. ej. el slug). Sin IP, sin
+    identificadores de persona ni de dispositivo."""
+    __tablename__ = "eventos_diarios"
+    dia: Mapped[str] = mapped_column(String(10), primary_key=True)       # AAAA-MM-DD (hora de Chile)
+    evento: Mapped[str] = mapped_column(String(40), primary_key=True)
+    clave: Mapped[str] = mapped_column(String(120), primary_key=True, default="")
+    n: Mapped[int] = mapped_column(Integer, default=0)

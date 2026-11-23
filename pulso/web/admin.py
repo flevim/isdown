@@ -311,3 +311,39 @@ async def borrar_texto(request: Request, rid: int, sess: dict = Depends(require_
     await read_form(request, sess)
     db.execute(update(Report).where(Report.id == rid).values(texto=None))  # el reporte sigue contando
     return RedirectResponse("/admin/reportes", status_code=303)
+
+
+# ------------------------------------------------------------------ métricas de producto (agregadas y anónimas)
+@router.get("/metricas", response_class=HTMLResponse)
+def metricas(request: Request, sess: dict = Depends(require_admin), db: Session = Depends(get_db)):
+    from collections import defaultdict as _dd
+
+    from sqlalchemy import func as _func
+
+    from .. import analitica
+    from ..models import EventoDiario, TelegramChat, TelegramFollow
+
+    analitica.volcar(db, forzar=True)
+    desde = (utcnow() - timedelta(days=30)).strftime("%Y-%m-%d")
+    filas = db.execute(select(EventoDiario.evento, EventoDiario.clave, _func.sum(EventoDiario.n))
+                       .where(EventoDiario.dia >= desde).group_by(EventoDiario.evento, EventoDiario.clave)).all()
+    totales, por_clave = _dd(int), _dd(lambda: _dd(int))
+    for evento, clave, n in filas:
+        totales[evento] += n
+        por_clave[evento][clave] += n
+    favoritos = {k: por_clave["favorito_agregado"][k] - por_clave["favorito_eliminado"].get(k, 0)
+                 for k in por_clave["favorito_agregado"]}
+    dias = db.execute(select(EventoDiario.dia, EventoDiario.evento, _func.sum(EventoDiario.n)).where(
+        EventoDiario.dia >= desde, EventoDiario.evento.in_(("radar_visto", "radar_retorno", "api_v1", "embed_vista")))
+        .group_by(EventoDiario.dia, EventoDiario.evento).order_by(EventoDiario.dia.desc())).all()
+    por_dia = _dd(dict)
+    for d, evento, n in dias:
+        por_dia[d][evento] = n
+    chats = db.scalar(select(_func.count(_func.distinct(TelegramFollow.chat_id)))) or 0
+    pausados = db.scalar(select(_func.count()).select_from(TelegramChat).where(TelegramChat.paused_at.is_not(None))) or 0
+    return _page(request, "admin_metricas.html", {
+        "t": totales, "favoritos": sorted(favoritos.items(), key=lambda x: -x[1])[:15],
+        "sitios": sorted(por_clave["embed_vista"].items(), key=lambda x: -x[1])[:15],
+        "api": sorted(por_clave["api_v1"].items(), key=lambda x: -x[1]),
+        "por_dia": sorted(por_dia.items(), reverse=True)[:30], "chats": chats, "pausados": pausados,
+        "seguimientos": db.scalar(select(_func.count()).select_from(TelegramFollow)) or 0, "csrf": sess["csrf"]})

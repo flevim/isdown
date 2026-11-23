@@ -1,0 +1,41 @@
+{% extends "base.html" %}
+{% block title %}Métricas de producto | Panel de isdown{% endblock %}
+{% block content %}
+<div class="admin-head">
+  <h1>Métricas de producto (30 días)</h1>
+  <div class="admin-actions"><a class="btn" href="/admin">Volver al catálogo</a></div>
+</div>
+<p class="meta">Contadores anónimos y agregados por día: sin IP, sin identificadores de personas ni de dispositivos. «Vuelven al radar» cuenta visitas al radar de navegadores que ya lo habían usado otro día.</p>
+
+<dl class="stats">
+  <div class="stat"><dt>Visitas al radar</dt><dd>{{ t.radar_visto + t.radar_retorno }}</dd></div>
+  <div class="stat stat--up"><dt>Vuelven al radar</dt><dd>{{ t.radar_retorno }}</dd></div>
+  <div class="stat"><dt>Favoritos agregados</dt><dd>{{ t.favorito_agregado }}</dd></div>
+</dl>
+<dl class="stats">
+  <div class="stat"><dt>Chats con alertas</dt><dd>{{ chats }}</dd></div>
+  <div class="stat"><dt>Servicios seguidos</dt><dd>{{ seguimientos }}</dd></div>
+  <div class="stat"><dt>Chats en pausa</dt><dd>{{ pausados }}</dd></div>
+</dl>
+<dl class="stats">
+  <div class="stat"><dt>Widgets copiados</dt><dd>{{ t.widget_copiado }}</dd></div>
+  <div class="stat"><dt>Vistas de widgets</dt><dd>{{ t.embed_vista }}</dd></div>
+  <div class="stat"><dt>Llamadas a la API v1</dt><dd>{{ t.api_v1 }}</dd></div>
+</dl>
+<p class="meta">Embudo de alertas: {{ t.alertas_vinculo_iniciado }} iniciados en la web · {{ t.alertas_vinculo_creado }} enlaces creados · {{ t.alertas_vinculo_completado }} completados en Telegram · {{ t.alertas_baja }} bajas · {{ t.alertas_pausa }} pausas.
+Límites alcanzados: API {{ t.api_v1_limite }}, widgets {{ t.embed_limite }}. Visitas a la documentación de la API: {{ t.docs_api_visita }}.</p>
+
+<div class="grid-2">
+  <section class="board"><h2>Favoritos más agregados (neto)</h2>
+    <table><tbody>{% for slug, n in favoritos %}<tr><td><a href="/s/{{ slug }}">{{ slug }}</a></td><td class="num">{{ n }}</td></tr>{% else %}<tr><td class="meta">Sin datos todavía.</td></tr>{% endfor %}</tbody></table>
+  </section>
+  <section class="board"><h2>Sitios que muestran widgets</h2>
+    <table><tbody>{% for host, n in sitios %}<tr><td>{{ host }}</td><td class="num">{{ n }}</td></tr>{% else %}<tr><td class="meta">Sin datos todavía.</td></tr>{% endfor %}</tbody></table>
+  </section>
+</div>
+
+<section class="board"><h2>Por día</h2>
+  <table><thead><tr><th scope="col">Día</th><th scope="col" class="num">Radar</th><th scope="col" class="num">Vuelven</th><th scope="col" class="num">API v1</th><th scope="col" class="num">Widgets vistos</th></tr></thead>
+  <tbody>{% for dia, v in por_dia %}<tr><td>{{ dia }}</td><td class="num">{{ v.get('radar_visto', 0) + v.get('radar_retorno', 0) }}</td><td class="num">{{ v.get('radar_retorno', 0) }}</td><td class="num">{{ v.get('api_v1', 0) }}</td><td class="num">{{ v.get('embed_vista', 0) }}</td></tr>{% else %}<tr><td class="meta">Sin datos todavía.</td></tr>{% endfor %}</tbody></table>
+</section>
+{% endblock %}

@@ -1,0 +1,61 @@
+{% extends "base.html" %}
+{% block title %}Mi radar: el estado de tus servicios | isdown{% endblock %}
+{% block description %}Tus servicios favoritos en un solo lugar: bancos, pagos, telecomunicaciones y apps, con su estado y la evidencia de cada uno.{% endblock %}
+{% block scripts %}<script src="/static/producto.js?v=1" defer></script>{% endblock %}
+{% block content %}
+<section class="radar" data-radar data-max="{{ max_radar }}" data-alertas="{{ 'si' if alertas else 'no' }}">
+  <p class="kicker">Mi radar</p>
+  <h1 class="headline">Tus servicios, de un vistazo</h1>
+  <p class="lead">Guarda los servicios que usas y revisa su estado en segundos. Se guardan solo en este navegador: no necesitas cuenta.</p>
+
+  <div class="radar__agregar">
+    <label for="radar-q" class="radar__label">Agregar un servicio</label>
+    <div class="search search--simple">
+      <input id="radar-q" type="search" placeholder="Escribe un nombre: BancoEstado, Webpay, Entel…" autocomplete="off"
+             aria-describedby="radar-ayuda" aria-controls="radar-sugerencias" aria-expanded="false" role="combobox">
+    </div>
+    <ul id="radar-sugerencias" class="suggest radar__sugerencias" role="listbox" hidden></ul>
+    <p id="radar-ayuda" class="meta">Hasta {{ max_radar }} servicios. Elige uno de la lista para agregarlo.</p>
+  </div>
+
+  <p class="radar__resumen" role="status" data-radar-resumen></p>
+
+  <ol class="radar__lista" data-radar-lista aria-label="Servicios de mi radar"></ol>
+
+  <div class="radar__vacio" data-radar-vacio hidden>
+    <h2>Todavía no tienes servicios favoritos</h2>
+    <p>Agrega los que más usas para consultar su estado desde un solo lugar. Por ejemplo:</p>
+    <div class="radar__ideas">
+      {% for slug, nombre in [("bancoestado", "BancoEstado"), ("transbank", "Transbank / Webpay"), ("mercado-pago", "Mercado Pago"), ("entel", "Entel"), ("whatsapp", "WhatsApp"), ("cloudflare", "Cloudflare")] %}
+      <button type="button" class="btn btn--quiet" data-radar-idea="{{ slug }}" data-nombre="{{ nombre }}">+ {{ nombre }}</button>
+      {% endfor %}
+    </div>
+  </div>
+
+  <p class="radar__error" data-radar-error role="alert" hidden>No pudimos cargar el estado. Revisa tu conexión; reintentaremos en un minuto.</p>
+
+  <section class="panel radar__alertas" aria-labelledby="h-alertas">
+    <h2 id="h-alertas">Alertas de tu radar</h2>
+    {% if alertas %}
+    <p>Recibe un mensaje de Telegram cuando uno de tus servicios tenga un <strong>incidente confirmado</strong> y cuando se recupere. No enviamos avisos por un error aislado.</p>
+    <button type="button" class="btn btn--primary" data-radar-alertas>Recibir alertas por Telegram</button>
+    <p class="meta" data-radar-alertas-msg role="status"></p>
+    <p class="meta">Se abrirá Telegram con un enlace de un solo uso (vence en 15 minutos). Desde el bot puedes ver tus servicios (/mis_servicios), pausar (/pausar) o cancelar todo (/parar).</p>
+    {% else %}
+    <p class="meta">Pronto podrás recibir avisos por Telegram de los servicios de tu radar. Estamos terminando de verificar que cada aviso llegue una sola vez y en el momento correcto.</p>
+    {% endif %}
+  </section>
+
+  <details class="panel radar__ayuda">
+    <summary>¿Qué significa cada estado?</summary>
+    <dl>
+      <dt>Sin incidentes confirmados</dt><dd>El sitio responde desde nuestras ubicaciones. No garantiza que todas sus funciones (inicio de sesión, pagos) operen.</dd>
+      <dt>Problemas parciales</dt><dd>Algo falla o está lento, pero no es una caída general.</dd>
+      <dt>Incidente confirmado</dt><dd>No responde desde varias redes independientes, o la empresa informa una falla mayor.</dd>
+      <dt>Sin datos suficientes</dt><dd>No tenemos mediciones recientes para afirmar su estado. No significa que esté caído.</dd>
+    </dl>
+    <p class="meta">Detalles en <a href="/metodologia">cómo lo medimos</a>.</p>
+  </details>
+  <noscript><p class="plate plate--calm">Mi radar necesita JavaScript para leer tus servicios guardados en este navegador. Puedes ver todos los servicios en <a href="/servicios">la lista completa</a>.</p></noscript>
+</section>
+{% endblock %}

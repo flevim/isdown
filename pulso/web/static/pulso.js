@@ -279,15 +279,20 @@
     var slug = pinBtn.getAttribute("data-fijar");
     var paint = function () {
       var on = pinned().some(function (p) { return p.slug === slug; });
-      pinBtn.textContent = on ? "Fijado ★" : "Fijar";
+      pinBtn.textContent = on ? "En mi radar ★" : "Agregar a mi radar";
       pinBtn.setAttribute("aria-pressed", on ? "true" : "false");
     };
     pinBtn.addEventListener("click", function () {
       var list = pinned(), i = -1;
       list.forEach(function (p, k) { if (p.slug === slug) i = k; });
-      if (i >= 0) list.splice(i, 1); else list.unshift({ slug: slug, nombre: pinBtn.getAttribute("data-nombre") });
+      if (i >= 0) list.splice(i, 1); else list.push({ slug: slug, nombre: pinBtn.getAttribute("data-nombre") });
       savePinned(list);
       paint();
+      try {  // analítica anónima: solo el evento y el slug
+        fetch("/api/eventos", { method: "POST", keepalive: true, headers: { "Content-Type": "application/json" },
+                                body: JSON.stringify({ evento: i >= 0 ? "favorito_eliminado" : "favorito_agregado", clave: slug }) })
+          .catch(function () {});
+      } catch (e) { /* sin red */ }
     });
     paint();
     pinBtn.hidden = false;

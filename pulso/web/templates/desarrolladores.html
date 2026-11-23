@@ -1,0 +1,91 @@
+{% extends "base.html" %}
+{% block title %}API pública de isdown para desarrolladores{% endblock %}
+{% block description %}API gratuita y sin clave con el estado de más de 400 servicios de Chile y Latinoamérica: bancos, pagos, telecomunicaciones, gobierno y apps. JSON, ejemplos y límites.{% endblock %}
+{% block scripts %}<script src="/static/producto.js?v=1" defer></script>{% endblock %}
+{% block content %}
+<article class="prose docs" data-docs-api>
+<p class="kicker">Desarrolladores</p>
+<h1 class="headline">API pública de isdown</h1>
+<p class="lead">Consulta el estado de más de 400 servicios de Chile y Latinoamérica desde tus programas, paneles o bots. Es gratis y no necesita clave.</p>
+
+<nav class="docs__indice" aria-label="Contenido">
+  <a href="#endpoints">Endpoints</a> · <a href="#respuesta">Respuesta</a> · <a href="#limites">Límites y caché</a> ·
+  <a href="#ejemplos">Ejemplos</a> · <a href="#errores">Errores</a> · <a href="/api/docs">Referencia OpenAPI</a> · <a href="/widgets">Widgets</a>
+</nav>
+
+<h2 id="endpoints">Endpoints (v1)</h2>
+<table>
+  <thead><tr><th scope="col">Método y ruta</th><th scope="col">Qué devuelve</th></tr></thead>
+  <tbody>
+    <tr><td><code>GET /api/v1/servicios</code></td><td>Lista paginada. Filtros: <code>pais</code> (CL, AR, MX, PE, CO, BR, global), <code>categoria</code>, <code>estado</code> (responde, parcial, incidente, mantenimiento, sin_datos), <code>pagina</code>, <code>por_pagina</code> (máx. 100).</td></tr>
+    <tr><td><code>GET /api/v1/servicios/{slug}</code></td><td>Estado y evidencia de un servicio.</td></tr>
+    <tr><td><code>GET /api/v1/servicios/{slug}/incidentes</code></td><td>Incidentes del más reciente al más antiguo (<code>por_pagina</code> máx. 50).</td></tr>
+    <tr><td><code>GET /api/v1/radar?servicios=a,b,c</code></td><td>Hasta 30 servicios de una vez, en tu orden.</td></tr>
+  </tbody>
+</table>
+<p class="meta">Las rutas anteriores (<code>/api/estado</code> y <code>/api/servicios/{slug}</code>) siguen funcionando. El <code>slug</code> es el final de la dirección de cada ficha: <code>{{ PUBLIC }}/s/<strong>bancoestado</strong></code>.</p>
+
+<h2 id="respuesta">Qué significa la respuesta</h2>
+<pre><code>{
+  "slug": "transbank",
+  "nombre": "Transbank / Webpay",
+  "estado": "operativo",
+  "categoria": "responde",
+  "resumen": "Sin incidentes confirmados",
+  "aclaracion": "El sitio responde desde nuestras ubicaciones. No garantiza que todas sus funciones operen.",
+  "desde": "2026-11-23T14:05:12+00:00",
+  "evidencia": {
+    "ultima_medicion": "2026-11-23T20:41:03+00:00",
+    "antiguedad_s": 38,
+    "redes_con_medicion_fresca": 2,
+    "redes_disponibles": 2,
+    "fuente_oficial_fresca": false
+  },
+  "incidente": null,
+  "url": "/s/transbank"
+}</code></pre>
+<ul>
+  <li><strong><code>categoria</code></strong> es lo que conviene mostrar. <code>responde</code> significa que el sitio contesta desde nuestras redes; <strong>no</strong> garantiza que pagos o inicio de sesión funcionen. <code>sin_datos</code> no significa caído.</li>
+  <li><strong><code>evidencia</code></strong> dice cuán fresca y de cuántas redes independientes es la medición. «Incidente confirmado» exige al menos 2 redes de acuerdo o un aviso oficial.</li>
+  <li>Las fechas van en ISO 8601 con zona horaria (UTC). Conviértelas a la hora local de tu usuario.</li>
+</ul>
+
+<h2 id="limites">Límites y caché</h2>
+<ul>
+  <li>{{ limite }} solicitudes por minuto por IP. Si te pasas, recibes <code>429</code> con <code>Retry-After</code>.</li>
+  <li>Las respuestas se pueden guardar 30 segundos (<code>Cache-Control: public, max-age=30</code>). Consultar más seguido no da datos más nuevos: el motor recalcula cada 30 segundos.</li>
+  <li>CORS abierto (<code>Access-Control-Allow-Origin: *</code>) para leer desde el navegador.</li>
+  <li>Uso razonable: para paneles y bots, consulta cada 1 a 5 minutos. Para mostrar el estado en una página, usa un <a href="/widgets">widget</a>.</li>
+</ul>
+
+<h2 id="ejemplos">Ejemplos</h2>
+<h3>curl</h3>
+<pre><code>curl -s {{ PUBLIC }}/api/v1/servicios/bancoestado
+curl -s "{{ PUBLIC }}/api/v1/servicios?pais=CL&amp;estado=incidente"</code></pre>
+<h3>JavaScript</h3>
+<pre><code>const r = await fetch("{{ PUBLIC }}/api/v1/radar?servicios=bancoestado,transbank,entel");
+const { servicios } = await r.json();
+for (const s of servicios) console.log(s.nombre, "→", s.resumen);</code></pre>
+<h3>Python</h3>
+<pre><code>import httpx
+
+r = httpx.get("{{ PUBLIC }}/api/v1/servicios/mercado-pago", timeout=10)
+r.raise_for_status()
+s = r.json()
+print(s["nombre"], s["resumen"], "medido hace", s["evidencia"]["antiguedad_s"], "s")</code></pre>
+
+<h2 id="errores">Errores</h2>
+<table>
+  <thead><tr><th scope="col">Código</th><th scope="col">Cuándo</th></tr></thead>
+  <tbody>
+    <tr><td><code>404</code></td><td>El servicio no existe o se retiró del catálogo.</td></tr>
+    <tr><td><code>422</code></td><td>Un parámetro no es válido.</td></tr>
+    <tr><td><code>429</code></td><td>Superaste el límite por minuto.</td></tr>
+  </tbody>
+</table>
+<pre><code>{"error": {"codigo": "no_encontrado", "mensaje": "Servicio no encontrado."}}</code></pre>
+
+<h2>Uso de los datos</h2>
+<p>Son datos públicos y referenciales: muestran lo que miden nuestras sondas, lo que informan las páginas oficiales y lo que reportan las personas. No reemplazan los canales oficiales de cada empresa. Si los muestras, enlaza a la ficha de isdown para que tus usuarios vean la evidencia. Más en <a href="/metodologia">cómo lo medimos</a> y en los <a href="/terminos">términos</a>.</p>
+</article>
+{% endblock %}

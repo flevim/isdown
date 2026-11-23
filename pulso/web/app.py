@@ -54,10 +54,12 @@ app.mount("/static", StaticFiles(directory=HERE / "static"), name="static")
 from .admin import read_form, router as admin_router  # noqa: E402
 from .piloto_pagos import router as piloto_pagos_router  # noqa: E402
 from .sondas_v2 import router as sondas_v2_router  # noqa: E402
+from .producto import router as producto_router  # noqa: E402
 
 app.include_router(admin_router)
 app.include_router(piloto_pagos_router)
 app.include_router(sondas_v2_router)
+app.include_router(producto_router)
 templates = Jinja2Templates(directory=HERE / "templates")
 OFFICIAL_PAGES = {"gcp": "https://status.cloud.google.com", "aws": "https://health.aws.amazon.com/health/status",
                   "azure": "https://azure.status.microsoft/es-es/status"}
@@ -179,7 +181,8 @@ async def headers(request: Request, call_next):
     resp = await call_next(request)
     resp.headers.setdefault("X-Content-Type-Options", "nosniff")
     resp.headers.setdefault("Referrer-Policy", "strict-origin-when-cross-origin")
-    resp.headers.setdefault("X-Frame-Options", "DENY")
+    if not request.url.path.startswith("/embed/"):  # los widgets sí se muestran dentro de otros sitios
+        resp.headers.setdefault("X-Frame-Options", "DENY")
     resp.headers.setdefault("Content-Security-Policy", CSP)
     if request.url.path.startswith("/api/piloto/"):
         resp.headers["Cache-Control"] = "no-store"
@@ -416,7 +419,8 @@ def servicio(request: Request, slug: str, db: Session = Depends(get_db)):
     measured_state = _state(st)
     evidence = {"probes": len(fresh_probes), "possible": len(active_regions), "source_fresh": source_fresh,
                 "reports": reports_recent}
-    bot = avisos.bot_username()
+    # Alertas públicas solo con la bandera encendida (se enciende tras el ensayo real con el bot).
+    bot = avisos.bot_username() if get_settings().public_alerts else ""
     measured = [a for a in avail if a["fail"] is not None]
     uptime = (1 - sum(a["fail"] for a in measured) / len(measured)) * 100 if measured else None
     dependents = _dependents(db, svc.provider_key) if svc.provider_key else []
@@ -561,8 +565,13 @@ def robots() -> str:
 @app.get("/sitemap.xml")
 def sitemap(db: Session = Depends(get_db)) -> Response:
     base = get_settings().public_url.rstrip("/")
-    urls = [f"{base}/", f"{base}/pagos/chile", f"{base}/servicios", f"{base}/incidentes", f"{base}/metodologia", f"{base}/terminos"]
+    urls = [f"{base}/", f"{base}/pagos/chile", f"{base}/servicios", f"{base}/incidentes", f"{base}/metodologia",
+            f"{base}/terminos", f"{base}/widgets", f"{base}/desarrolladores"]
     urls += [f"{base}/s/{svc.slug}" for svc in db.scalars(select(Service).where(Service.active.is_(True)))]
+    # Incidentes confirmados de los últimos 90 días: páginas con contenido propio y útil.
+    urls += [f"{base}/incidentes/{iid}" for iid in db.scalars(select(Incident.id).where(
+        Incident.alert_ready_at.is_not(None), Incident.started_at >= utcnow() - timedelta(days=90))
+        .order_by(Incident.started_at.desc()).limit(500))]
     body = '<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">' + \
            "".join(f"<url><loc>{u}</loc><changefreq>always</changefreq></url>" for u in urls) + "</urlset>"
     return Response(body, media_type="application/xml")

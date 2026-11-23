@@ -158,6 +158,7 @@ def test_enlace_publico_duracion_anterior_y_correcciones_privadas(monkeypatch):
     cfg = get_settings()
     monkeypatch.setattr(cfg, "telegram_bot_token", "123:prueba")
     monkeypatch.setattr(cfg, "telegram_bot_username", "EjemploPulsoBot")
+    monkeypatch.setattr(cfg, "public_alerts", True)  # el botón público exige la bandera de lanzamiento
     now = utcnow()
     with session_scope() as db:
         svc = nuevo_servicio(db)

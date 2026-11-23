@@ -13,7 +13,7 @@ from sqlalchemy.orm import Session
 from .config import get_settings
 from .db import aware, session_scope, utcnow
 from .incidentes import duracion
-from .models import Incident, SchedulerRun, Service, TelegramDelivery, TelegramFollow
+from .models import Incident, SchedulerRun, Service, TelegramChat, TelegramDelivery, TelegramFollow, TelegramLink
 from .pagos import PROVEEDORES
 
 log = logging.getLogger(__name__)
@@ -65,9 +65,82 @@ def _unsubscribe(s: Session, chat: str, service_id: int | None = None) -> None:
         s.execute(deliveries)
 
 
+AYUDA = ("Comandos: /mis_servicios para ver y quitar servicios, /pausar para silenciar los avisos, "
+         "/reanudar para volver a recibirlos y /parar para cancelar todo.")
+
+
+def _en_curso(s: Session, chat: str, service_ids: list[int], now: datetime) -> list[str]:
+    """Incidentes confirmados ya abiertos al suscribirse: se informan como "en curso" (no como apertura) y
+    se anotan como recibidos, para que este chat reciba su cierre y nunca una apertura duplicada."""
+    filas = s.execute(select(Incident.id, Service.name).join(Service, Incident.service_id == Service.id).where(
+        Incident.service_id.in_(service_ids), Incident.ended_at.is_(None), Incident.alert_ready_at.is_not(None))).all()
+    for iid, _ in filas:
+        if s.get(TelegramDelivery, (iid, chat)) is None:
+            s.add(TelegramDelivery(incident_id=iid, chat_id=chat, opened_at=now))
+    return sorted({name for _, name in filas})
+
+
+def _seguir(s: Session, chat: str, service_ids: list[int], now: datetime) -> tuple[list[str], bool]:
+    """Agrega seguimientos sin duplicar y respetando el máximo. Devuelve (nombres agregados, se llenó)."""
+    ya = set(s.scalars(select(TelegramFollow.service_id).where(TelegramFollow.chat_id == chat)))
+    agregados, lleno = [], False
+    for svc in s.scalars(select(Service).where(Service.id.in_(service_ids), Service.active.is_(True)).order_by(Service.name)):
+        if svc.id in ya:
+            continue
+        if len(ya) >= MAX_FOLLOWS:
+            lleno = True
+            break
+        s.add(TelegramFollow(chat_id=chat, service_id=svc.id, created_at=now))
+        ya.add(svc.id)
+        agregados.append(svc.name)
+    return agregados, lleno
+
+
+def _vinculo(s: Session, chat: str, token: str, now: datetime) -> str:
+    import hashlib
+
+    fila = s.get(TelegramLink, hashlib.sha256(token.encode()).hexdigest())
+    if fila is None or fila.used_at is not None or aware(fila.expires_at) < now:
+        return "Ese enlace ya no es válido (vence a los 15 minutos y sirve una sola vez). Pide uno nuevo en isdown."
+    fila.used_at = now
+    agregados, lleno = _seguir(s, chat, list(fila.service_ids or []), now)
+    pref = s.get(TelegramChat, chat)
+    if pref and pref.paused_at:
+        pref.paused_at = None
+    from . import analitica
+
+    analitica.registrar("alertas_vinculo_completado")
+    if agregados:
+        analitica.registrar("alertas_suscripcion", n=len(agregados))
+    partes = [("Listo. Ahora sigues: " + ", ".join(agregados) + ".") if agregados else
+              "Ya seguías esos servicios."]
+    if lleno:
+        partes.append(f"Llegaste al máximo de {MAX_FOLLOWS} servicios.")
+    curso = _en_curso(s, chat, list(fila.service_ids or []), now)
+    if curso:
+        partes.append("Ahora mismo hay un incidente en curso en " + ", ".join(curso) +
+                      ". Te avisaremos cuando se recupere; los nuevos incidentes llegarán como avisos.")
+    partes.append("Recibirás avisos solo de incidentes confirmados (varias redes de acuerdo o aviso oficial). " + AYUDA)
+    return "\n\n".join(partes)
+
+
 def _command(s: Session, chat: str, message: str, now: datetime, username: str) -> str | None:
     cmd, _, payload = message.strip().partition(" ")
+    if cmd == "/pausar":
+        pref = s.get(TelegramChat, chat) or TelegramChat(chat_id=chat)
+        pref.paused_at = pref.paused_at or now
+        s.add(pref)
+        from . import analitica
+        analitica.registrar("alertas_pausa")
+        return "Avisos en pausa. Tus servicios siguen guardados. Usa /reanudar para volver a recibirlos."
+    if cmd == "/reanudar":
+        pref = s.get(TelegramChat, chat)
+        if pref:
+            pref.paused_at = None
+        return "Avisos reanudados. Te avisaremos de nuevos incidentes confirmados."
     if cmd == "/parar":
+        from . import analitica
+        analitica.registrar("alertas_baja")
         _unsubscribe(s, chat)
         return "Dejaste de seguir todos los servicios. Puedes volver a seguirlos desde isdown."
     if cmd == "/mis_servicios":
@@ -81,8 +154,11 @@ def _command(s: Session, chat: str, message: str, now: datetime, username: str) 
     if cmd != "/start":
         return None
     target = re.fullmatch(r"(follow|unfollow)_([1-9][0-9]{0,8})", payload.strip())
+    vinculo = re.fullmatch(r"v_([A-Za-z0-9_-]{20,60})", payload.strip())
+    if vinculo:
+        return _vinculo(s, chat, vinculo.group(1), now)
     if not target:
-        return "Abre una ficha en isdown para seguir sus avisos. Usa /mis_servicios para verlos o /parar para cancelarlos."
+        return "Abre una ficha en isdown para seguir sus avisos. " + AYUDA
     action, raw_id = target.groups()
     service_id = int(raw_id)
     svc = s.get(Service, service_id)
@@ -155,8 +231,15 @@ def _deliver(s: Session, now: datetime, responses: dict[str, str], username: str
     notices = defaultdict(list)
     deliveries = {(row.incident_id, row.chat_id): row for row in s.scalars(select(TelegramDelivery).where(
         TelegramDelivery.incident_id.in_([inc.id for inc, _ in incidents])))} if incidents else {}
+    pausados = set(s.scalars(select(TelegramChat.chat_id).where(TelegramChat.paused_at.is_not(None)))) if incidents else set()
     for inc, svc in incidents:
-        chats = {chat for chat, followed in follows.get(svc.id, {}).items() if followed <= aware(inc.alert_ready_at)}
+        chats = {chat for chat, followed in follows.get(svc.id, {}).items()
+                 if followed <= aware(inc.alert_ready_at) and chat not in pausados}
+        if inc.ended_at is not None:
+            # El cierre llega a quien recibió la apertura (o el aviso de "en curso" al suscribirse),
+            # aunque se haya suscrito después de confirmarse el incidente.
+            chats |= {chat for (iid, chat), row in deliveries.items()
+                      if iid == inc.id and row.opened_at and not row.closed_at and chat not in pausados}
         if operator:
             chats.add(operator)
         for chat in sorted(chats):

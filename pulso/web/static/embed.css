@@ -1,0 +1,40 @@
+/* Widget de estado de isdown: aislado en un iframe, sin scripts ni fuentes externas. */
+:root { color-scheme: light dark; }
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; }
+.w {
+  --fondo: #ffffff; --texto: #121212; --suave: #5c5c5c; --borde: #e3e3e3;
+  --ok: #1f9d55; --parcial: #b07800; --mal: #d0271d; --sin: #8a8f98; --acento: var(--ok);
+  font: 14px/1.35 system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif;
+  background: var(--fondo); color: var(--texto);
+}
+.w--oscuro {
+  --fondo: #16181c; --texto: #f3f4f6; --suave: #b4b9c2; --borde: #2a2d33;
+  --ok: #4ade80; --parcial: #fbbf24; --mal: #ff5d52; --sin: #8f95a0;
+}
+@media (prefers-color-scheme: dark) {
+  .w--auto {
+    --fondo: #16181c; --texto: #f3f4f6; --suave: #b4b9c2; --borde: #2a2d33;
+    --ok: #4ade80; --parcial: #fbbf24; --mal: #ff5d52; --sin: #8f95a0;
+  }
+}
+.w--responde { --acento: var(--ok); }
+.w--parcial, .w--mantenimiento { --acento: var(--parcial); }
+.w--incidente { --acento: var(--mal); }
+.w--sin_datos { --acento: var(--sin); }
+.w__enlace {
+  display: flex; flex-direction: column; gap: 4px; height: 100%; padding: 12px 14px;
+  border: 1px solid var(--borde); border-inline-start: 4px solid var(--acento); border-radius: 8px;
+  color: inherit; text-decoration: none; overflow: hidden;
+}
+.w__enlace:hover .w__pie, .w__enlace:focus-visible .w__pie { text-decoration: underline; }
+.w__enlace:focus-visible { outline: 2px solid var(--acento); outline-offset: -2px; }
+.w__nombre { font-weight: 700; font-size: 15px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.w__estado { display: flex; align-items: center; gap: 6px; font-weight: 600; color: var(--acento); }
+.w__punto { width: 8px; height: 8px; border-radius: 50%; background: currentColor; flex: none; }
+.w__detalle { color: var(--suave); font-size: 13px; }
+.w__pie { margin-top: auto; color: var(--suave); font-size: 12px; }
+.w--tarjeta .w__enlace { gap: 6px; padding: 14px 16px; }
+.w--tarjeta .w__nombre { font-size: 17px; }
+.w__error { margin: 0; padding: 12px 14px; color: var(--suave); }
+.w__error a { color: inherit; }

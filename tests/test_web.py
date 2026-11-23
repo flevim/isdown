@@ -274,7 +274,7 @@ def test_404_sugiere_parecidos(client):
 
 def test_portada_ahora_y_lista_en_servicios(client):
     html = client.get("/").text
-    for texto in ("Fallando ahora", "Mis servicios", "Más reportados en la última hora", "Todos los servicios (", "/s/github", "data-filtro-pais"):
+    for texto in ("Fallando ahora", "Mi radar", "Más reportados en la última hora", "Todos los servicios (", "/s/github", "data-filtro-pais"):
         assert texto in html
     assert 'href="#directorio"' in html and 'data-vista-previa="4"' in html
     assert 'href="#cat-bancos"' in html and 'data-directorio-resto' in html

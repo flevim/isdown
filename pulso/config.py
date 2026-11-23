@@ -75,6 +75,9 @@ class Settings(BaseSettings):
     telegram_bot_token: str = ""
     telegram_chat_id: str = ""
     telegram_bot_username: str = ""
+    # Alertas públicas en autoservicio (botón "Recibir alertas" y vínculos de un solo uso). Apagado
+    # hasta verificar con el bot real una apertura y un cierre (docs/producto.md).
+    public_alerts: bool = False
     contact_email: str = ""  # aparece en la página de términos
 
     # Simulacro: host interno que la sonda puede revisar aunque sea privado (solo pruebas)

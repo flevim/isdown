@@ -14,10 +14,11 @@
   <meta property="og:image:width" content="1200">
   <meta property="og:image:height" content="630">
   <meta name="twitter:card" content="summary_large_image">
-  {% if noindex %}<meta name="robots" content="noindex, nofollow">{% endif %}
+  {% if noindex %}<meta name="robots" content="noindex, nofollow">{% else %}<link rel="canonical" href="{{ PUBLIC_URL }}{{ request.url.path }}">{% endif %}
   <link rel="icon" href="/static/favicon.svg" type="image/svg+xml">
   <link rel="stylesheet" href="/static/estilo.css?v=incidentes">
-  <script src="/static/pulso.js?v=incidentes" defer></script>
+  <script src="/static/pulso.js?v=radar" defer></script>
+  {% block scripts %}{% endblock %}
 </head>
 <body>
   {% set path = request.url.path %}
@@ -37,6 +38,7 @@
         <a href="/pagos/chile" {% if path == '/pagos/chile' %}aria-current="page"{% endif %}>Pagos en Chile</a>
         <a href="/servicios" {% if path == '/servicios' %}aria-current="page"{% endif %}>Servicios</a>
         <a href="/incidentes" {% if path == '/incidentes' %}aria-current="page"{% endif %}>Incidentes</a>
+        <a href="/mi-radar" {% if path == '/mi-radar' %}aria-current="page"{% endif %}>Mi radar</a>
         <a href="/metodologia" {% if path == '/metodologia' %}aria-current="page"{% endif %}>Cómo funciona</a>
       </nav>
     </div>
@@ -56,7 +58,8 @@
       Un servicio puede fallar para algunas personas y no para otras.</p>
     <nav aria-label="Pie de página">
       <a href="/metodologia">Cómo lo medimos</a>
-      <a href="/api/estado">API pública</a>
+      <a href="/desarrolladores">API para desarrolladores</a>
+      <a href="/widgets">Widgets para tu sitio</a>
       <a href="/terminos">Términos y contacto</a>
     </nav>
   </footer>
@@ -64,7 +67,7 @@
     <a href="/" {% if path == '/' %}aria-current="page"{% endif %}>Ahora</a>
     <a href="{{ '/#q' if path == '/' else '#q-top' }}" data-focus="{{ 'q' if path == '/' else 'q-top' }}">Buscar</a>
     <a href="/pagos/chile" {% if path == '/pagos/chile' %}aria-current="page"{% endif %}>Pagos</a>
-    <a href="/servicios" {% if path == '/servicios' %}aria-current="page"{% endif %}>Servicios</a>
+    <a href="/mi-radar" {% if path == '/mi-radar' %}aria-current="page"{% endif %}>Radar</a>
     <a href="/incidentes" {% if path == '/incidentes' %}aria-current="page"{% endif %}>Incidentes</a>
   </nav>
 </body>

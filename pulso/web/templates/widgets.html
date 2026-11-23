@@ -1,0 +1,67 @@
+{% extends "base.html" %}
+{% block title %}Widgets de estado para tu sitio web | isdown{% endblock %}
+{% block description %}Muestra en tu sitio el estado de BancoEstado, Webpay, Mercado Pago u otros 400 servicios, actualizado por isdown. Gratis, sin registro y con una línea de HTML.{% endblock %}
+{% block scripts %}<script src="/static/producto.js?v=1" defer></script>{% endblock %}
+{% block content %}
+<p class="kicker">Widgets</p>
+<h1 class="headline">Muestra el estado de un servicio en tu sitio</h1>
+<p class="lead">Gratis, sin registro y con una línea de HTML. El widget se actualiza solo con las mediciones de isdown y enlaza a la evidencia.</p>
+
+<div class="generador" data-generador data-public="{{ PUBLIC }}">
+  <form class="generador__opciones" aria-label="Opciones del widget" data-w-form>
+    <div class="campo">
+      <label for="w-q">1. Servicio</label>
+      <input id="w-q" type="search" placeholder="Busca: Webpay, BancoEstado, Entel…" autocomplete="off" role="combobox"
+             aria-controls="w-sugerencias" aria-expanded="false">
+      <ul id="w-sugerencias" class="suggest" role="listbox" hidden></ul>
+      <p class="meta" data-w-elegido>Elegido: <strong>Transbank / Webpay</strong></p>
+    </div>
+    <fieldset class="campo">
+      <legend>2. Tipo</legend>
+      {% for nombre in VARIANTES %}<label class="opcion"><input type="radio" name="v" value="{{ nombre }}" {% if loop.first %}checked{% endif %}> {{ 'Compacto' if nombre == 'compacto' else 'Tarjeta (con detalle)' }}</label>{% endfor %}
+    </fieldset>
+    <fieldset class="campo">
+      <legend>3. Tema</legend>
+      <label class="opcion"><input type="radio" name="tema" value="auto" checked> Automático</label>
+      <label class="opcion"><input type="radio" name="tema" value="claro"> Claro</label>
+      <label class="opcion"><input type="radio" name="tema" value="oscuro"> Oscuro</label>
+    </fieldset>
+    <div class="campo">
+      <label for="w-ancho">4. Tamaño</label>
+      <select id="w-ancho" name="ancho">
+        {% for nombre in ANCHOS %}<option value="{{ nombre }}" {% if nombre == 'normal' %}selected{% endif %}>{{ nombre|capitalize }}</option>{% endfor %}
+      </select>
+    </div>
+  </form>
+
+  <div class="generador__vista">
+    <h2 class="label">Vista previa real</h2>
+    <div class="generador__marco">
+      <iframe data-w-vista src="/embed/transbank?v=compacto&amp;tema=auto" title="Vista previa del widget" width="320" height="120" loading="lazy"></iframe>
+    </div>
+    <h2 class="label">Código para pegar en tu sitio</h2>
+    <textarea data-w-codigo readonly rows="7" aria-label="Código HTML del widget" spellcheck="false"></textarea>
+    <button type="button" class="btn btn--primary" data-w-copiar>Copiar código</button>
+    <span class="meta" data-w-copiado role="status"></span>
+  </div>
+</div>
+
+<section class="panel" aria-labelledby="h-como">
+  <h2 id="h-como">Cómo integrarlo</h2>
+  <ol class="pasos">
+    <li>Elige el servicio y el estilo, y presiona <strong>Copiar código</strong>.</li>
+    <li>Pega el código en el HTML de tu página. En WordPress, usa un bloque «HTML personalizado».</li>
+    <li>Listo: se actualiza solo. No necesitas cuenta ni clave.</li>
+  </ol>
+  <details>
+    <summary>Detalles técnicos</summary>
+    <ul>
+      <li>Es un <code>iframe</code>: no carga JavaScript en tu sitio ni toma sus estilos.</li>
+      <li>Muestra el estado ya calculado por isdown (puede tener hasta un minuto de diferencia). No revisa el servicio en cada visita.</li>
+      <li>«Sin incidentes confirmados» significa que el sitio responde desde nuestras ubicaciones; no garantiza que todas sus funciones operen.</li>
+      <li>Parámetros: <code>v=compacto|tarjeta</code> y <code>tema=auto|claro|oscuro</code>. Cualquier otro valor se rechaza.</li>
+      <li>¿Prefieres datos? Usa la <a href="/desarrolladores">API pública</a>.</li>
+    </ul>
+  </details>
+</section>
+{% endblock %}

@@ -19,3 +19,4 @@ deploy/central/respaldos-cifrados/
 .e2e.db
 deploy/sonda/docker-compose.override.yml
 deploy/sonda/.env.antes-*
+.vista.db
