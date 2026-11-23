@@ -13,12 +13,14 @@ Reglas de cortesía y seguridad:
 from __future__ import annotations
 
 import hmac
+import json
 import ipaddress
 import logging
 import socket
 import html
 import re
 import time
+from datetime import datetime, timezone
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
 from urllib.parse import urljoin, urlsplit
@@ -312,8 +314,119 @@ def auth_header(token: str, region: str) -> dict:
     return {"X-Pulso-Region": region, "X-Pulso-Firma": sig}
 
 
+# ------------------------------------------------------------------ protocolo v2 (firma por petición)
+V2 = "/api/interno/v2"
+LOTE_V2 = 100  # máximo de resultados por lote que acepta el central
+
+
+class SondaV2:
+    """Cliente del protocolo v2: cada petición lleva hora, nonce y firma HMAC del cuerpo.
+
+    `http` es cualquier cliente con .get/.post al estilo httpx (en pruebas, el TestClient de la app)."""
+
+    def __init__(self, http, base: str, probe: str, secret: str, reloj=time.time):
+        self.http, self.base, self.probe, self.secret = http, base.rstrip("/"), probe, secret
+        self.reloj = reloj  # inyectable en pruebas (reloj de la sonda distinto del central)
+
+    def _headers(self, method: str, path: str, body: bytes) -> dict:
+        import secrets as _secrets
+
+        from .sondas import firma
+
+        ts, nonce = str(int(self.reloj())), _secrets.token_urlsafe(18)
+        h = {"X-Isdown-Probe": self.probe, "X-Isdown-Ts": ts, "X-Isdown-Nonce": nonce,
+             "X-Isdown-Signature": firma(self.secret, method, path, ts, nonce, body)}
+        if method == "POST":
+            h["Content-Type"] = "application/json"
+        return h
+
+    def get(self, path: str):
+        return self.http.get(self.base + path, headers=self._headers("GET", path, b""), timeout=20)
+
+    def post(self, path: str, data: dict):
+        body = json.dumps(data, separators=(",", ":")).encode()
+        return self.http.post(self.base + path, content=body, headers=self._headers("POST", path, body), timeout=30)
+
+    def objetivos(self) -> list[dict]:
+        r = self.get(f"{V2}/objetivos?fragmento=0")
+        r.raise_for_status()
+        return r.json()["lote"]
+
+    def enviar(self, medidos: list[tuple[dict, "Result", datetime, float]]) -> tuple[int, int]:
+        """Envía los resultados en lotes de LOTE_V2. Devuelve (guardados, rechazados)."""
+        import uuid
+
+        guardados = rechazados = 0
+        for i in range(0, len(medidos), LOTE_V2):
+            parte = medidos[i:i + LOTE_V2]
+            ahora = time.monotonic()
+            r = self.post(f"{V2}/resultados", {
+                "lote_id": uuid.uuid4().hex, "medido_en": datetime.now(timezone.utc).isoformat(),
+                "resultados": [{"service_id": t["id"], "kind": x.kind, "status_code": x.status_code,
+                                "latency_ms": x.latency_ms, "detail": x.detail[:200], "cdn": x.cdn,
+                                "medido_en": cuando.isoformat(),
+                                "antiguedad_ms": max(0, int((ahora - mono) * 1000))}
+                               for t, x, cuando, mono in parte]})
+            r.raise_for_status()
+            data = r.json()
+            guardados, rechazados = guardados + data["guardados"], rechazados + data["rechazados"]
+        return guardados, rechazados
+
+    def latido(self, estado: str, revisados: int, duracion_ms: int, error: str = "") -> None:
+        import uuid
+
+        try:
+            self.post(f"{V2}/latido", {"ejecucion": uuid.uuid4().hex, "estado": estado, "revisados": revisados,
+                                       "subsolicitudes": revisados, "duracion_ms": duracion_ms, "error": error[:200]})
+        except httpx.HTTPError:
+            pass  # sin central no hay a quién avisar; lo verá por la falta de latido
+
+
+def ciclo_v2(sonda: SondaV2, targets: list[dict], pool, check=None) -> dict:
+    """Una vuelta de la sonda v2: mide todos los objetivos y envía resultados y latido."""
+    cfg = get_settings()
+    check = check or (lambda url: check_url(url, cfg.check_timeout_seconds, cfg.user_agent,
+                                            simulacro_host=cfg.simulacro_host))
+    t0 = time.monotonic()
+
+    def medir(t):
+        x = check(t["url"])
+        return t, x, datetime.now(timezone.utc), time.monotonic()
+
+    medidos = list(pool.map(medir, targets))
+    guardados, rechazados = sonda.enviar(medidos)
+    duracion = int((time.monotonic() - t0) * 1000)
+    estado = "ok" if not rechazados else "parcial"
+    sonda.latido(estado, len(medidos), duracion, f"{rechazados} rechazados" if rechazados else "")
+    return {"revisados": len(medidos), "guardados": guardados, "rechazados": rechazados,
+            "fallas": sum(1 for _, x, _, _ in medidos if x.failed), "duracion_ms": duracion}
+
+
+def run_forever_v2() -> None:
+    cfg = get_settings()
+    log.info("sonda %s (protocolo v2) → %s", cfg.checker_region, cfg.central_url)
+    with httpx.Client(trust_env=False) as http, ThreadPoolExecutor(max_workers=cfg.check_concurrency) as pool:
+        sonda = SondaV2(http, cfg.central_url, cfg.checker_region, cfg.probe_secret)
+        targets: list[dict] = []
+        last_targets = 0.0
+        while True:
+            t0 = time.monotonic()
+            try:
+                if not targets or t0 - last_targets > 60:
+                    targets, last_targets = sonda.objetivos(), t0
+                r = ciclo_v2(sonda, targets, pool)
+                log.info("%d revisados, %d con falla, %d rechazados, %.1f s", r["revisados"], r["fallas"],
+                         r["rechazados"], r["duracion_ms"] / 1000)
+            except Exception as exc:  # el central puede estar caído: se reintenta
+                log.warning("ciclo fallido: %s", type(exc).__name__)
+                sonda.latido("error", 0, int((time.monotonic() - t0) * 1000), type(exc).__name__)
+            time.sleep(max(5.0, cfg.check_interval_seconds - (time.monotonic() - t0)))
+
+
 def run_forever() -> None:
     cfg = get_settings()
+    if cfg.probe_secret:
+        return run_forever_v2()
     base = cfg.central_url.rstrip("/")
     hdr = auth_header(cfg.checker_token, cfg.checker_region)
     targets: list[dict] = []

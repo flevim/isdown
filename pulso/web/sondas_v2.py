@@ -22,7 +22,7 @@ from .. import sondas
 from ..checker import FAIL_KINDS
 from ..config import get_settings
 from ..db import aware, get_db, utcnow
-from ..models import Check, ProbeBatch, ProbeNonce, ProbeState, Region
+from ..models import Check, Dependency, ProbeBatch, ProbeNonce, ProbeState, Region, Service
 
 log = logging.getLogger("pulso.sondas")
 router = APIRouter(prefix="/api/interno/v2")
@@ -40,6 +40,10 @@ class Resultado(BaseModel):
     latency_ms: int | None = Field(default=None, ge=0, le=120_000)
     detail: str = Field(default="", max_length=200)
     medido_en: datetime
+    # Milisegundos desde la medición hasta el envío, medidos con un cronómetro monotónico. Si viene,
+    # manda sobre medido_en: no depende del reloj de la sonda (que puede saltar, como en Docker Desktop).
+    antiguedad_ms: int | None = Field(default=None, ge=0, le=3_600_000)
+    cdn: str | None = Field(default=None, max_length=40, pattern=r"^[a-z0-9_-]+$")
 
 
 class Lote(BaseModel):
@@ -59,7 +63,10 @@ class Latido(BaseModel):
 
 
 async def sonda_v2(request: Request, db: Session = Depends(get_db)) -> tuple[str, bytes]:
-    """Verifica la firma v2 y devuelve (sonda, cuerpo). No registra cabeceras ni cuerpos."""
+    """Verifica la firma v2 y devuelve (sonda, cuerpo). No registra cabeceras ni cuerpos.
+
+    Deja en request.state.desfase el desfase de reloj de la sonda (hora del central − hora firmada),
+    para corregir la hora de medición: el PC del operador va unos minutos adelantado."""
     cfg = get_settings()
     probe = request.headers.get("x-isdown-probe", "")
     ts = request.headers.get("x-isdown-ts", "")
@@ -68,8 +75,10 @@ async def sonda_v2(request: Request, db: Session = Depends(get_db)) -> tuple[str
     secreto = cfg.probe_secrets.get(probe, "") if sondas.NOMBRE_RE.fullmatch(probe) else ""
     if not secreto or not ts.isdigit() or not sondas.NONCE_RE.fullmatch(nonce):
         raise HTTPException(401, "credenciales inválidas")
-    if abs(time.time() - int(ts)) > cfg.probe_max_skew_seconds:
+    desfase = time.time() - int(ts)
+    if abs(desfase) > cfg.probe_max_skew_seconds:
         raise HTTPException(401, "hora fuera de rango")
+    request.state.desfase = desfase
     cuerpo = await request.body()
     if len(cuerpo) > MAX_CUERPO:
         raise HTTPException(413, "cuerpo demasiado grande")
@@ -119,29 +128,46 @@ def _parse(modelo, cuerpo: bytes):
 
 
 @router.post("/resultados")
-def resultados(auth: tuple[str, bytes] = Depends(sonda_v2), db: Session = Depends(get_db)):
+def resultados(request: Request, auth: tuple[str, bytes] = Depends(sonda_v2), db: Session = Depends(get_db)):
     probe, cuerpo = auth
     data = _parse(Lote, cuerpo)
     cfg = get_settings()
     now = utcnow()
     if db.get(ProbeBatch, (probe, data.lote_id)) is not None:
         return JSONResponse({"guardados": 0, "rechazados": 0, "duplicado": True}, headers=NO_STORE)
-    permitidos = sondas.alcance_ids(db).get(probe, set())
+    if sondas.tiene_alcance(probe):
+        permitidos = sondas.alcance_ids(db).get(probe, set())
+    else:  # sonda de catálogo completo
+        permitidos = set(db.scalars(select(Service.id).where(Service.active.is_(True))))
+    # Hora de medición corregida por el desfase del reloj de la sonda (medido en la firma).
+    ajuste = timedelta(seconds=getattr(request.state, "desfase", 0.0))
+    cdn_actual = {d.service_id: d for d in db.scalars(select(Dependency).where(Dependency.kind == "cdn"))}
     max_edad = timedelta(seconds=cfg.probe_max_age_seconds)
     guardados = rechazados = 0
+    motivos: dict[str, int] = {}
     vistos: set[int] = set()
     for r in data.resultados:
-        medido = aware(r.medido_en)
+        medido = now - timedelta(milliseconds=r.antiguedad_ms) if r.antiguedad_ms is not None else aware(r.medido_en) + ajuste
         edad = now - medido
-        if (r.service_id not in permitidos or r.kind not in KINDS or r.service_id in vistos
-                or edad > max_edad or edad < -timedelta(seconds=60)):
+        motivo = ("fuera_de_alcance" if r.service_id not in permitidos else "tipo_invalido" if r.kind not in KINDS
+                  else "repetido" if r.service_id in vistos else "antiguo" if edad > max_edad
+                  else "futuro" if edad < -timedelta(seconds=60) else None)
+        if motivo:
             rechazados += 1
+            motivos[motivo] = motivos.get(motivo, 0) + 1
             continue
         vistos.add(r.service_id)
         db.add(Check(service_id=r.service_id, region=probe, ts=min(medido, now), kind=r.kind,
                      status_code=r.status_code, latency_ms=r.latency_ms if r.kind not in FAIL_KINDS else None,
                      detail=r.detail[:200]))
         guardados += 1
+        if r.cdn:  # la sonda detecta la red de entrega por las cabeceras (igual que el protocolo antiguo)
+            d = cdn_actual.get(r.service_id)
+            if d is None:
+                db.add(Dependency(service_id=r.service_id, kind="cdn", provider_key=r.cdn, detail="cabeceras HTTP",
+                                  updated_at=now))
+            elif d.provider_key != r.cdn:
+                d.provider_key, d.updated_at = r.cdn, now
     db.add(ProbeBatch(probe=probe, batch_id=data.lote_id, received_at=now, saved=guardados, rejected=rechazados))
     st = _estado(db, probe)
     st.rejected = (st.rejected or 0) + rechazados
@@ -157,15 +183,16 @@ def resultados(auth: tuple[str, bytes] = Depends(sonda_v2), db: Session = Depend
         db.rollback()
         return JSONResponse({"guardados": 0, "rechazados": 0, "duplicado": True}, headers=NO_STORE)
     if rechazados:
-        log.info("sonda %s: %d mediciones rechazadas en el lote", probe, rechazados)
-    return JSONResponse({"guardados": guardados, "rechazados": rechazados, "duplicado": False}, headers=NO_STORE)
+        log.warning("sonda %s: %d mediciones rechazadas en el lote: %s", probe, rechazados, motivos)
+    return JSONResponse({"guardados": guardados, "rechazados": rechazados, "duplicado": False, "motivos": motivos},
+                        headers=NO_STORE)
 
 
 @router.post("/latido")
-def latido(auth: tuple[str, bytes] = Depends(sonda_v2), db: Session = Depends(get_db)):
+def latido(request: Request, auth: tuple[str, bytes] = Depends(sonda_v2), db: Session = Depends(get_db)):
     probe, cuerpo = auth
     data = _parse(Latido, cuerpo)
     st = _estado(db, probe)
     st.last_heartbeat_at = utcnow()
-    st.heartbeat = data.model_dump()
+    st.heartbeat = {**data.model_dump(), "desfase_reloj_s": round(getattr(request.state, "desfase", 0.0))}
     return JSONResponse({"ok": True}, headers=NO_STORE)

@@ -124,7 +124,7 @@ def test_resultados_idempotentes_y_hora_de_medicion(cf):
     medido = utcnow() - timedelta(seconds=40)
     cuerpo = lote([resultado(khipu, medido=medido), resultado(banco, kind="timeout", medido=medido)], lote_id="lote-unico-1")
     r = post(cf, "/api/interno/v2/resultados", cuerpo)
-    assert r.json() == {"guardados": 2, "rechazados": 0, "duplicado": False}
+    assert r.json() == {"guardados": 2, "rechazados": 0, "duplicado": False, "motivos": {}}
     again = post(cf, "/api/interno/v2/resultados", cuerpo)  # mismo lote, nonce nuevo
     assert again.json()["duplicado"] is True
     with session_scope() as s:
@@ -144,7 +144,8 @@ def test_resultados_rechaza_viejos_futuros_fuera_de_alcance_y_repetidos(cf):
                    resultado(banco), resultado(banco),                        # repetido en el lote
                    resultado(khipu, kind="inventado")])
     r = post(cf, "/api/interno/v2/resultados", cuerpo).json()
-    assert r == {"guardados": 1, "rechazados": 5, "duplicado": False}
+    assert r["guardados"] == 1 and r["rechazados"] == 5
+    assert r["motivos"] == {"antiguo": 1, "futuro": 1, "fuera_de_alcance": 1, "repetido": 1, "tipo_invalido": 1}
     with session_scope() as s:
         assert s.get(ProbeState, "cloudflare").rejected == 5
 
@@ -552,3 +553,89 @@ def test_pagos_web_caida_no_es_procesamiento_de_pagos(redes):
         status.run(s)
         scopes = [i.scope for i in s.scalars(select(Incident).where(Incident.service_id == khipu.id))]
         assert scopes == [None]  # sitio web; sin incidente de "pagos" sin la fuente oficial
+
+
+# ------------------------------------------------------------------ migración de las sondas Python a v2
+@pytest.fixture
+def vps(monkeypatch):
+    cfg = get_settings()
+    monkeypatch.setattr(cfg, "probe_secrets", {"santiago": "secreto-vps-0123456789abcdef"})
+    monkeypatch.setattr(cfg, "probe_scopes", {})
+    monkeypatch.setattr(cfg, "alert_probe_networks", {"santiago": "vultr"})
+    with TestClient(app) as c:
+        yield c
+
+
+def test_sonda_python_v2_catalogo_completo_en_varios_lotes(vps):
+    from concurrent.futures import ThreadPoolExecutor
+
+    from pulso import checker
+
+    sonda = checker.SondaV2(vps, "", "santiago", "secreto-vps-0123456789abcdef")
+    objetivos = sonda.objetivos()
+    with session_scope() as s:
+        activos = s.scalar(select(func.count()).select_from(Service).where(Service.active.is_(True)))
+    assert len(objetivos) == activos > checker.LOTE_V2  # todo el catálogo, más de un lote
+    falso = lambda url: checker.Result(kind="ok", status_code=200, latency_ms=50, detail="HTTP 200",  # noqa: E731
+                                       cdn="cloudflare" if "github" in url else None)
+    with ThreadPoolExecutor(4) as pool:
+        r = checker.ciclo_v2(sonda, objetivos, pool, check=falso)
+    assert r["guardados"] == activos and r["rechazados"] == 0
+    with session_scope() as s:
+        assert s.scalar(select(func.count()).select_from(Check).where(Check.region == "santiago")) == activos
+        assert s.scalar(select(func.count()).select_from(ProbeBatch)) == -(-activos // checker.LOTE_V2)
+        assert s.get(ProbeState, "santiago").heartbeat["estado"] == "ok"
+        from pulso.models import Dependency
+        github = s.scalar(select(Service.id).where(Service.slug == "github"))
+        assert s.scalar(select(Dependency.provider_key).where(Dependency.service_id == github, Dependency.kind == "cdn")) == "cloudflare"
+
+
+def test_reloj_adelantado_3_min_se_corrige(vps, monkeypatch):
+    """El PC del operador va ~3 min adelantado: sus mediciones no deben rechazarse como del futuro."""
+    from pulso import checker
+
+    adelanto = 180
+    sonda = checker.SondaV2(vps, "", "santiago", "secreto-vps-0123456789abcdef", reloj=lambda: time.time() + adelanto)
+    khipu = ids("khipu")[0]
+    medido_pc = utcnow() + timedelta(seconds=adelanto)  # hora según el reloj del PC
+    res = checker.Result(kind="ok", status_code=200, latency_ms=40, detail="HTTP 200")
+    g, r = sonda.enviar([({"id": khipu}, res, medido_pc, time.monotonic())])
+    assert (g, r) == (1, 0)
+    with session_scope() as s:
+        c = s.scalar(select(Check).where(Check.region == "santiago"))
+        assert abs((aware(c.ts) - utcnow()).total_seconds()) < 20  # corregida a la hora del central
+    sonda.latido("ok", 1, 10)
+    with session_scope() as s:
+        assert 170 <= -s.get(ProbeState, "santiago").heartbeat["desfase_reloj_s"] <= 190
+
+
+def test_sonda_migrada_ya_no_entra_por_el_protocolo_antiguo(vps):
+    import hmac
+    cfg = get_settings()
+    h = {"X-Pulso-Region": "santiago",
+         "X-Pulso-Firma": hmac.new(cfg.checker_token.encode(), b"santiago", "sha256").hexdigest()}
+    assert vps.get("/api/interno/objetivos", headers=h).status_code == 403
+    assert vps.post("/api/interno/resultados", json=[], headers=h).status_code == 403
+
+
+def test_reloj_que_salta_no_produce_rechazos(vps):
+    """Docker Desktop: el reloj salta durante el ciclo. La antigüedad monotónica manda sobre la hora."""
+    from pulso import checker
+
+    sonda = checker.SondaV2(vps, "", "santiago", "secreto-vps-0123456789abcdef")
+    khipu, banco = ids("khipu", "bancoestado")
+    res = checker.Result(kind="ok", status_code=200, latency_ms=40, detail="HTTP 200")
+    saltado = utcnow() + timedelta(minutes=4)  # hora absoluta absurda (reloj adelantado a mitad del ciclo)
+    assert sonda.enviar([({"id": khipu}, res, saltado, time.monotonic()),
+                         ({"id": banco}, res, saltado, time.monotonic() - 20)]) == (2, 0)
+    with session_scope() as s:
+        horas = sorted(aware(c.ts) for c in s.scalars(select(Check).where(Check.region == "santiago")))
+        assert all(abs((h - utcnow()).total_seconds()) < 40 for h in horas)
+        assert (horas[1] - horas[0]).total_seconds() >= 19  # conserva la antigüedad relativa
+
+
+def test_antiguedad_excesiva_se_rechaza(cf):
+    khipu = ids("khipu")[0]
+    viejo = {**resultado(khipu), "antiguedad_ms": 20 * 60 * 1000}
+    r = post(cf, "/api/interno/v2/resultados", lote([viejo])).json()
+    assert r["rechazados"] == 1 and r["motivos"] == {"antiguo": 1}

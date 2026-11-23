@@ -110,6 +110,7 @@ def detalle(s: Session, now: datetime | None = None) -> dict:
             hb = v2[r.name]
             info["latido_s"] = int((now - aware(hb.last_heartbeat_at)).total_seconds()) if hb.last_heartbeat_at else None
             info["latido_estado"] = (hb.heartbeat or {}).get("estado")
+            info["desfase_reloj_s"] = (hb.heartbeat or {}).get("desfase_reloj_s")
             info["rechazadas"] = hb.rejected or 0
         lista.append(info)
     redes = ultimo.get("redes") or []

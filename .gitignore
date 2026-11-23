@@ -17,3 +17,5 @@ deploy/central/respaldos-cifrados/
 *.cms
 *.pem
 .e2e.db
+deploy/sonda/docker-compose.override.yml
+deploy/sonda/.env.antes-*

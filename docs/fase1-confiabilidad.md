@@ -36,6 +36,40 @@ Fecha de la auditoría: 23-11-2026. Las afirmaciones de este documento se clasif
     - Comparar los desacuerdos con las otras redes.
     - Decidir el paso a `consenso`.
 
+**Migración de las sondas Python al protocolo v2: 23-11-2026, 20:30–20:55 UTC.**
+
+- `santiago` (VPS) y `santiago-hogar` (PC) usan ahora `PULSO_PROBE_SECRET`, con un secreto propio
+  cada una dentro de `PULSO_PROBE_SECRETS`.
+  - Como no tienen alcance declarado, reciben todo el catálogo y envían los resultados en lotes
+    de 100.
+  - El protocolo antiguo queda cerrado: una sonda con secreto v2 no puede usarlo, y
+    `PULSO_PROBE_LEGACY_REGIONS` solo nombra sondas ya migradas.
+- Secretos en el PC, fuera de git: `%LOCALAPPDATA%\isdown\sonda-santiago.txt` y
+  `sonda-santiago-hogar.txt`.
+- Respaldos del entorno antes de migrar: `.env.antes-migracion-v2` en el servidor y en
+  `deploy/sonda/`.
+- **Problema encontrado y corregido:**
+  - El reloj de la máquina virtual de Docker Desktop en el PC salta durante el ciclo. Entre el 5 % y
+    el 10 % de las mediciones de `santiago-hogar` se rechazaban como «futuro»; ahora el central
+    registra el motivo de cada rechazo.
+  - Solución: la sonda envía `antiguedad_ms`, medida con un cronómetro monotónico, y el central
+    calcula la hora de medición como «ahora − antigüedad». No depende del reloj de la sonda.
+  - Después del cambio: 0 rechazos.
+- **Docker Desktop 29.2 en el PC** (kernel WSL 5.15.167) ya no puede iniciar contenedores con
+  `no-new-privileges` («unable to init seccomp… errno 524»).
+  - Se agregó `deploy/sonda/docker-compose.override.yml`, **solo en el PC y fuera de git**, que
+    quita esa opción para la sonda.
+  - Se mantienen `cap_drop: ALL`, el sistema de archivos de solo lectura, el usuario sin
+    privilegios y el límite de memoria.
+  - Tras actualizar WSL (`wsl --update`) o reiniciar Docker Desktop, borra el archivo y comprueba
+    que la sonda arranque.
+- **Verificado:** 0 llamadas al protocolo antiguo y 0 rechazos en 3 minutos; latidos `ok` de las
+  tres sondas; `listo: true`; 402 servicios funcionando y los 5 «Sin datos» de siempre.
+
+**Rollback de la migración** (vuelve al protocolo antiguo sin perder datos): restaura
+`.env.antes-migracion-v2` en el servidor y en `deploy/sonda/`, y ejecuta `docker compose up -d`
+en ambos. Sin `PULSO_PROBE_SECRET`, la sonda usa el protocolo antiguo.
+
 **Rollback del backend:**
 
 ```bash

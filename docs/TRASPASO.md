@@ -21,7 +21,7 @@ llama "pulso"; la marca pública es "isdown").
 
 Antes de hacer nada:
 1. Lee docs/TRASPASO.md completo (baseline y backlog), luego docs/estado.md y docs/arquitectura.md.
-2. Corre las pruebas: .venv/Scripts/python.exe -m pytest -q  (deben pasar 184) y
+2. Corre las pruebas: .venv/Scripts/python.exe -m pytest -q  (deben pasar 189) y
    cd probe-cloudflare && node --test  (deben pasar 19).
 3. Revisa que el sitio responda: https://isdown.duckdns.org/api/salud (debe decir "ok": true).
 
@@ -200,6 +200,10 @@ Detalle completo, contratos, despliegue por etapas y rollback en
 - **Respaldo cifrado con llave pública, descarga al PC y prueba de restauración aislada**
   (`scripts/respaldo/`).
 - **Programador:** candado contra cálculos simultáneos, y duración y último error de cada tarea.
+- **Las tres sondas usan el protocolo v2**, cada una con su secreto, desde el 23-11-2026. Las
+  sondas Python envían la antigüedad de cada medición con un cronómetro monotónico (el reloj de
+  Docker Desktop salta). En el PC hay un `docker-compose.override.yml` temporal sin
+  `no-new-privileges`, por un error de WSL (ver fase1-confiabilidad.md).
 - **Comandos:** `python -m pulso.cli sondas-alcance cloudflare` y
   `python -m pulso.cli telegram-ensayo --confirmo-chat-de-prueba` (solo con base local y bot de
   prueba).

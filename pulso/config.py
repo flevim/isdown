@@ -24,6 +24,9 @@ class Settings(BaseSettings):
     check_timeout_seconds: float = 10.0
     check_concurrency: int = 32
     user_agent: str = "isdownMonitor/1.0 (+https://isdown.duckdns.org/metodologia)"
+    # Protocolo v2 desde la sonda Python: con secreto propio usa /api/interno/v2 (firma con hora,
+    # nonce y hash del cuerpo). Vacío = protocolo antiguo (compatibilidad durante la migración).
+    probe_secret: str = ""
 
     # Motor de estado
     # Una sonda se da por activa si reportó en estos minutos. Debe superar 2 ciclos de la sonda

@@ -67,8 +67,17 @@ def tamano_lote(probe: str) -> int:
     return max(1, min(LOTE_MAXIMO, int(get_settings().probe_batch.get(probe, LOTE_POR_OMISION))))
 
 
+def tiene_alcance(probe: str) -> bool:
+    return probe in get_settings().probe_scopes
+
+
 def lote(s: Session, probe: str, fragmento: int) -> list[Service]:
-    """Servicios del fragmento pedido (el alcance se divide en trozos de tamano_lote, en orden)."""
+    """Servicios del fragmento pedido (el alcance se divide en trozos de tamano_lote, en orden).
+
+    Una sonda v2 sin alcance declarado (las sondas Python del VPS y del PC) recibe todo el catálogo
+    activo en el fragmento 0."""
+    if not tiene_alcance(probe):
+        return list(s.scalars(select(Service).where(Service.active.is_(True)).order_by(Service.id))) if fragmento == 0 else []
     slugs = get_settings().probe_scopes.get(probe, [])
     n = tamano_lote(probe)
     trozo = slugs[fragmento * n:(fragmento + 1) * n] if fragmento >= 0 else []
