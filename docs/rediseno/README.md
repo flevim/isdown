@@ -12,7 +12,17 @@
 >
 > La estructura, los datos y las rutas no cambiaron.
 
-**Estado:** implementado y verificado en local. **No desplegado.** Producción sigue con `main`.
+**Estado:** desplegado en producción el 24-11-2026 a las 16:44 (hora de Chile), con autorización del dueño. `main` se adelantó hasta la rama `rediseno-observatory`.
+
+Respaldos previos en el servidor:
+- código: `/root/pulso-codigo-antes-rediseno.tgz`;
+- base: `respaldos/pulso-antes-rediseno.sql.gz`.
+
+**Para volver atrás:**
+
+```bash
+ssh -i ~/.ssh/<llave-ssh> root@<IP-del-servidor> 'cd /opt/pulso && tar -xzf /root/pulso-codigo-antes-rediseno.tgz && cd deploy/central && docker compose up -d --build'
+```
 
 ## Tercera vuelta: experiencia (24-11-2026)
 

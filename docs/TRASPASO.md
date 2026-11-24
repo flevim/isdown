@@ -178,6 +178,15 @@ ensayo real con un bot de prueba. Detalle en [producto.md](producto.md).
 - **La API pública** entrega fechas ISO 8601 con zona horaria explícita (UTC), que cualquier
   programa convierte sin ambigüedad.
 
+### Rediseño desplegado el 24-11-2026 (16:44, hora de Chile)
+
+- Tema Vantage de Hallmark con cobalto eléctrico como marca y Geologica alojada en el sitio.
+- Portada con grafo de red en vivo. Ficha con el estado como cifra medida, cronómetro, estado «Volvió» y acción principal según el estado.
+- Las sondas se muestran con nombres públicos («centro de datos de Santiago», «red residencial de Santiago»).
+- Detalles y vuelta atrás en `docs/rediseno/README.md`; reglas del sistema en `design.md`.
+- Las hojas y scripts llevan `?v=` calculado de su contenido (`ASSET_V` en `app.py`): no hay que cambiar versiones a mano.
+- Vista previa local con datos sintéticos: `scripts/vista_demo.py normal|incidente|sin_datos` (solo SQLite).
+
 ### Incidente del 23-11-2026: web congelada ~15 h (resuelto y desplegado el 24-11-2026)
 
 - **Causa:** el control de nonces de las sondas v2 hacía consultas bloqueantes dentro de una función
