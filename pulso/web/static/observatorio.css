@@ -12,8 +12,8 @@
 .reparto__barra { width: 100%; height: 3px; background: var(--surface-3); }
 .stats { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--space-xs) 0; margin: var(--space-md) 0 0; }
 .stat + .stat { padding-inline-start: var(--space-md); border-inline-start: var(--hair) solid var(--line); }
-.stat { display: flex; flex-direction: column-reverse; min-width: 0; }
-.stat dt { display: flex; align-items: center; gap: var(--space-2xs); color: var(--text-2); font-size: var(--text-xs); line-height: 1.3; }
+.stat { display: flex; flex-direction: column-reverse; justify-content: flex-end; min-width: 0; }  /* número arriba, alineado en todas las columnas aunque la etiqueta use dos líneas */
+.stat dt { display: flex; align-items: flex-start; margin-block-start: var(--space-2xs); gap: var(--space-2xs); color: var(--text-2); font-size: var(--text-xs); line-height: 1.3; }
 .stat dd { margin: 0; color: var(--text); font-size: var(--text-2xl); font-family: var(--font-mono); font-variant-numeric: tabular-nums; line-height: 1.25; }
 .stat--none dd, .stat--cero dd { color: var(--muted); }
 .stat--warn:not(.stat--cero) dd { color: var(--warn); }
@@ -144,3 +144,10 @@
   .stats { grid-template-columns: repeat(2, minmax(0, 1fr)); row-gap: var(--space-md); }
   .stat:nth-child(3) { padding-inline-start: 0; border-inline-start: 0; }
 }
+.stat dt .glifo { margin-block-start: 3px; }
+/* Recuperados: su propia sección, en tabla, después de lo que falla ahora */
+.recuperados { margin-block-start: var(--space-lg); }
+.recuperados .ahora__cabeza { align-items: baseline; margin-block-end: var(--space-xs); }
+.recuperados__tabla th[scope="row"] { font-weight: 400; color: var(--text); }
+.recuperados__tabla td .st { font-size: var(--text-sm); }
+.recuperados__tabla tbody tr:last-child :is(th, td) { border-block-end: 0; }

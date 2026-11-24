@@ -73,7 +73,7 @@ def test_ficha_que_volvio(client):
     assert "volvió a funcionar" in html and "Estuvo caído 42 min" in html
     assert "Me pasa a mí, reportar" not in html
     portada = client.get("/").text
-    assert "Volvieron hace poco" in portada and 'data-hace' in portada
+    assert "Recuperados en las últimas 2 horas" in portada and "data-hace" in portada
 
 
 def test_red_prioriza_lo_que_falla(client):
@@ -104,3 +104,11 @@ def test_ubicaciones_posibles_respetan_el_alcance(monkeypatch):
     monkeypatch.setitem(get_settings().probe_scopes, "cloudflare", ["bancoestado"])
     assert sondas.mide("cloudflare", "bancoestado") and not sondas.mide("cloudflare", "whatsapp")
     assert sondas.mide("santiago", "whatsapp")  # sin alcance declarado: mide todo
+
+
+def test_recuperados_ignora_microcortes(client):
+    sid = _estado("github", "operativo", since_min=3)
+    with session_scope() as db:
+        db.add(Incident(service_id=sid, started_at=utcnow() - timedelta(minutes=4),
+                        recovered_at=utcnow() - timedelta(minutes=3), peak_state="caido", timeline=[]))
+    assert "Recuperados en las últimas 2 horas" not in client.get("/").text

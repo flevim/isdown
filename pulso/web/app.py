@@ -176,6 +176,9 @@ def texto_publico(texto: str) -> str:
     return patron.sub(lambda m: ubicacion_publica(m.group(1)), texto)
 
 
+RECUPERADO_MIN = 5  # minutos de falla para listar un servicio en «Recuperados» de la portada
+
+
 def volvio(inc: Incident | None, state: str, now: datetime, horas: int = 6) -> dict | None:
     """Si el servicio ya responde y se recuperó hace poco: cuándo volvió y cuánto duró la falla."""
     if state != "operativo" or inc is None:
@@ -184,6 +187,7 @@ def volvio(inc: Incident | None, state: str, now: datetime, horas: int = 6) -> d
     if vuelta is None or now - vuelta > timedelta(hours=horas) or vuelta > now:
         return None
     return {"ts": vuelta, "hace": _ago(vuelta), "duracion": tiempos.duracion(inc), "peor": inc.peak_state,
+            "minutos": int((vuelta - aware(inc.started_at)).total_seconds() // 60),
             "incidente": inc.id, "reciente": now - vuelta <= timedelta(hours=2)}
 
 
@@ -408,7 +412,8 @@ def inicio(request: Request, q: str = "", pais: str = "", db: Session = Depends(
                           .order_by(Incident.started_at.desc()).limit(60)):
         par = by_id.get(inc.service_id)
         v = volvio(inc, _state(par[1]), now, horas=2) if par else None
-        if v and all(r["svc"].id != inc.service_id for r in recuperados):
+        # Solo fallas de 5 min o más: los microcortes ya se resolvieron solos y llenan la lista de ruido.
+        if v and v["minutos"] >= RECUPERADO_MIN and all(r["svc"].id != inc.service_id for r in recuperados):
             recuperados.append({"svc": par[0], **v})
     recuperados = sorted(recuperados, key=lambda r: r["ts"], reverse=True)[:6]
     fichas = _fichas_pagos(db, now)

@@ -126,28 +126,29 @@
     {% endfor %}
   </ol>
   {% if lentos %}<p class="meta slow-line">Además, más lentos de lo normal: {% for x in lentos[:8] %}<a href="/s/{{ x.slug }}">{{ x.name }}</a>{{ ', ' if not loop.last }}{% endfor %}{% if lentos|length > 8 %} y {{ lentos|length - 8 }} más{% endif %}.</p>{% endif %}
-  {% if recuperados %}
-  <div class="volvieron">
-    <h3 class="volvieron__titulo">Volvieron hace poco</h3>
-    <ul class="volvieron__lista">
-      {% for r in recuperados %}<li class="row-operativo" data-slug="{{ r.svc.slug }}"><a href="/s/{{ r.svc.slug }}">{{ r.svc.name }}</a><span class="meta">volvió <time datetime="{{ r.ts|iso }}" data-hace>{{ r.hace }}</time>{% if not r.duracion.startswith('Sin') %}, estuvo {{ LABELS[r.peor]|lower }} {{ r.duracion|lower }}{% endif %}</span></li>{% endfor %}
-    </ul>
-  </div>
-  {% endif %}
   {% if mas_fallando %}<p class="meta"><a href="/incidentes">Y {{ mas_fallando }} más en incidentes</a></p>{% endif %}
   {% else %}
   <p class="plate plate--calm">No detectamos problemas importantes en este momento.</p>
-  {% if recuperados %}
-  <div class="volvieron">
-    <h3 class="volvieron__titulo">Volvieron hace poco</h3>
-    <ul class="volvieron__lista">
-      {% for r in recuperados %}<li class="row-operativo" data-slug="{{ r.svc.slug }}"><a href="/s/{{ r.svc.slug }}">{{ r.svc.name }}</a><span class="meta">volvió <time datetime="{{ r.ts|iso }}" data-hace>{{ r.hace }}</time>{% if not r.duracion.startswith('Sin') %}, estuvo {{ LABELS[r.peor]|lower }} {{ r.duracion|lower }}{% endif %}</span></li>{% endfor %}
-    </ul>
-  </div>
-  {% endif %}
   {% if lentos %}<p class="meta slow-line">Más lentos de lo normal: {% for x in lentos[:8] %}<a href="/s/{{ x.slug }}">{{ x.name }}</a>{{ ', ' if not loop.last }}{% endfor %}{% if lentos|length > 8 %} y {{ lentos|length - 8 }} más{% endif %}.</p>{% endif %}
   {% endif %}
 </section>
+
+{% if recuperados %}
+<section class="ahora recuperados" aria-labelledby="h-recuperados">
+  <div class="ahora__cabeza">
+    <h2 id="h-recuperados" class="label">Recuperados en las últimas 2 horas</h2>
+    <p class="meta">Fallas de al menos 5 minutos que ya se resolvieron.</p>
+  </div>
+  <div class="table-wrap">
+  <table class="recuperados__tabla">
+    <thead><tr><th scope="col">Servicio</th><th scope="col">Estuvo</th><th scope="col" class="num">Duración</th><th scope="col" class="num">Volvió</th></tr></thead>
+    <tbody>
+      {% for r in recuperados %}<tr><th scope="row"><a href="/s/{{ r.svc.slug }}">{{ r.svc.name }}</a></th><td>{{ state_text(r.peor) }}</td><td class="num">{{ r.duracion|lower }}</td><td class="num"><time datetime="{{ r.ts|iso }}" data-hace>{{ r.hace }}</time></td></tr>{% endfor %}
+    </tbody>
+  </table>
+  </div>
+</section>
+{% endif %}
 
 <aside class="pagos-portada" aria-labelledby="h-pagos-chile">
   <div>
