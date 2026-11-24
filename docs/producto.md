@@ -1,4 +1,16 @@
-# Producto en autoservicio (local, NO desplegado) — 23-11-2026
+# Producto en autoservicio — publicado el 24-11-2026, 09:40 (hora de Chile)
+
+**En producción:** Mi radar, widgets, API v1, documentación y métricas.
+
+- **Verificado en el sitio real:**
+  - Todas las rutas responden.
+  - Cabeceras: solo `/embed/*` permite mostrarse en otros sitios; las fichas siguen con `DENY`.
+  - La API v1 entrega datos reales con su límite de solicitudes y CORS.
+  - El radar muestra el estado actual.
+  - Se crearon las tablas `telegram_links`, `telegram_chats` y `eventos_diarios`.
+- **Alertas públicas de Telegram:** siguen apagadas (`/api/alertas/vinculo` → 404, sin botones).
+- **Respaldos previos en el servidor:** `/root/pulso-codigo-antes-producto.tgz`,
+  `respaldos/pulso-antes-producto.sql.gz` y `.env.antes-producto`.
 
 | Pieza | Rutas | Estado |
 |---|---|---|

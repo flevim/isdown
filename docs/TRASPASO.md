@@ -159,6 +159,12 @@ cd /c/Users/flevin/Documents/Pulso/deploy/sonda && docker compose -p pulso-sonda
 - Tras reiniciar `web`, el sitio da 502 durante unos 10 segundos.
 - El reloj del PC del usuario va unos 3 min adelantado; el del servidor está bien.
 
+### Producto en autoservicio (publicado el 24-11-2026)
+
+Mi radar (`/mi-radar`), widgets (`/widgets`, `/embed/{slug}`), API v1 (`/api/v1/*`), la página
+`/desarrolladores` y `/admin/metricas`. Las alertas públicas de Telegram están **apagadas** hasta el
+ensayo real con un bot de prueba. Detalle en [producto.md](producto.md).
+
 ### Política de hora (desde el 23-11-2026)
 
 - **Se guarda en UTC, se muestra en hora de Chile.** El sitio, el panel, la salud, las señales y los
