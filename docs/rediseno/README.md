@@ -1,4 +1,15 @@
-# Rediseño «Network Observatory» (rama `rediseno-observatory`, 24-11-2026)
+# Rediseño «Network Observatory» con material Vantage (rama `rediseno-observatory`, 24-11-2026)
+
+> **Segunda vuelta, por pedido del dueño:** los botones y el estado «caído» no convencían. Se cambió el
+> material al tema **Vantage** de Hallmark:
+> - fondo azul-negro y tinta de acero;
+> - Geologica alojada en el sitio;
+> - botones en píldora (lima para la acción principal);
+> - marcos con esquinas;
+> - el grafo hecho de puntos, con un barrido;
+> - el estado de cada ficha como una cifra medida, con cronómetro y un corte de puntos de 24 h que marca cuándo empezó la falla.
+>
+> La estructura, los datos y las rutas no cambiaron.
 
 **Estado:** implementado y verificado en local. **No desplegado.** Producción sigue con `main`.
 

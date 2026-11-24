@@ -1,3 +1,31 @@
+// Cronómetro del estado actual y nota del corte de 24 h. El inicio viene del motor; aquí solo se cuenta.
+(function () {
+  "use strict";
+  var crono = document.querySelector("[data-desde]");
+  var salida = crono && crono.querySelector("[data-transcurrido]");
+  var desde = crono && Date.parse(crono.getAttribute("data-desde"));
+  function dos(n) { return (n < 10 ? "0" : "") + n; }
+  function contar() {
+    var s = Math.max(0, Math.floor((Date.now() - desde) / 1000));
+    var d = Math.floor(s / 86400), h = Math.floor(s / 3600) % 24, m = Math.floor(s / 60) % 60;
+    salida.textContent = d ? d + " d " + h + " h" : h ? h + " h " + dos(m) + " min" : m + " min " + dos(s % 60) + " s";
+  }
+  if (salida && Number.isFinite(desde)) {
+    contar();
+    var reloj = setInterval(contar, 1000);
+    document.addEventListener("visibilitychange", function () {
+      clearInterval(reloj);
+      if (!document.hidden) { contar(); reloj = setInterval(contar, 1000); }
+    });
+  }
+  var nota = document.querySelector(".corte__nota[data-pos]");
+  if (nota) {
+    var pos = parseFloat(nota.getAttribute("data-pos"));
+    nota.style.setProperty("--pos", pos + "%");
+    nota.classList.toggle("corte__nota--inicio", pos < 45);
+  }
+})();
+
 // El cursor compara el mismo intervalo en las dos series monitorizadas.
 (function () {
   "use strict";

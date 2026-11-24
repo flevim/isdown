@@ -1,14 +1,19 @@
 /* isdown · base: lo que el piso de Hallmark ya decidió */
+@font-face { font-family: "Geologica"; src: url("./fuentes/geologica-latin.woff2") format("woff2"); font-weight: 200 500; font-display: swap;
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD; }
+@font-face { font-family: "Geologica"; src: url("./fuentes/geologica-latin-ext.woff2") format("woff2"); font-weight: 200 500; font-display: swap;
+  unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C0, U+2113, U+2C60-2C7F, U+A720-A7FF; }
 *, *::before, *::after { box-sizing: border-box; }
 html, body { overflow-x: clip; }
 html { background: var(--bg); scrollbar-color: var(--line) var(--bg); scroll-padding-top: 88px; -webkit-text-size-adjust: 100%; }
-body { margin: 0; background: var(--bg); color: var(--text); font-family: var(--font-sans); font-size: var(--text-md); line-height: 1.55; -webkit-font-smoothing: antialiased; }
+body { margin: 0; background: var(--bg); color: var(--text); font-family: var(--font-sans); font-size: var(--text-md); font-weight: 300; font-variation-settings: "SHRP" 0; font-synthesis: none; line-height: 1.6; -webkit-font-smoothing: antialiased; }
+strong, b { font-weight: 500; }
 ::selection { background: var(--signal-wash); color: var(--text); }
 :focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; transition: none; }
 a { color: inherit; text-decoration-thickness: 1px; text-underline-offset: 0.18em; text-decoration-color: var(--line); }
 a:hover { text-decoration-color: currentColor; }
-h1, h2, h3 { margin: 0; font-weight: var(--weight-head); letter-spacing: var(--tracking-head); line-height: 1.12; overflow-wrap: break-word; min-width: 0; text-wrap: balance; color: var(--text); }
-h1 { font-size: var(--text-3xl); } h2 { font-size: var(--text-xl); } h3 { font-size: var(--text-lg); letter-spacing: -0.012em; }
+h1, h2, h3 { margin: 0; font-weight: var(--weight-head); font-variation-settings: "SHRP" 100; letter-spacing: var(--tracking-head); line-height: 1.05; overflow-wrap: break-word; min-width: 0; text-wrap: balance; color: var(--text); }
+h1 { font-size: var(--text-3xl); } h2 { font-size: var(--text-xl); letter-spacing: -0.025em; } h3 { font-size: var(--text-lg); font-weight: 400; letter-spacing: -0.012em; }
 p { margin: 0; text-wrap: pretty; }
 p:not([class]) { max-width: 68ch; }
 img, video { max-width: 100%; height: auto; display: block; }
@@ -16,7 +21,8 @@ svg { display: block; }
 [hidden] { display: none !important; }
 button, input, select, textarea { font: inherit; color: inherit; }
 .container { width: 100%; max-width: var(--container); margin-inline: auto; padding-inline: var(--gutter); }
-.num, .figure, td.num, time { font-variant-numeric: tabular-nums; }
+.num, .figure, td.num, time { font-variant-numeric: tabular-nums; font-weight: 400; }
+.u { color: var(--muted); font-size: 0.75em; font-weight: 300; }
 .visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; scroll-behavior: auto !important; }

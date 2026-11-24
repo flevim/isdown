@@ -19,7 +19,7 @@
       <input id="q" name="q" type="search" placeholder="Busca un servicio: WhatsApp, BancoEstado, SII…" autocomplete="off">
       <button type="submit" class="btn btn--primary">Buscar</button>
     </form>
-    <div class="reparto" aria-label="Distribución de estados">
+    <div class="reparto ticks" aria-label="Distribución de estados">
       {% set acum = namespace(x=0) %}
       <svg class="reparto__barra" viewBox="0 0 1000 8" preserveAspectRatio="none" aria-hidden="true">
         {% for a in red.arcos %}{% set w = 1000 * a.n / ([total, 1]|max) %}<rect data-reparto="{{ a.estado }}" class="reparto__tramo reparto__tramo--{{ a.estado }}" x="{{ '%.1f'|format(acum.x) }}" y="0" width="{{ '%.1f'|format([w - 1, 0]|max) }}" height="8"/>{% set acum.x = acum.x + w %}{% endfor %}
@@ -39,12 +39,14 @@
     </div>
   </div>
 
-  <figure class="red" data-red aria-labelledby="red-titulo">
+  <figure class="red ticks" data-red aria-labelledby="red-titulo">
     <figcaption class="red__titulo" id="red-titulo"><span>Red de monitoreo</span><span class="figure">{{ red.nodos|length }} servicios clave</span></figcaption>
     <div class="red__lienzo">
       <svg class="red__svg" viewBox="0 0 640 640" role="group" aria-label="Grafo de servicios clave con su estado actual">
-        <defs><pattern id="red-puntos" width="24" height="24" patternUnits="userSpaceOnUse"><circle cx="2" cy="2" r="1" class="red__grilla-punto"/></pattern></defs>
-        <rect width="640" height="640" fill="url(#red-puntos)" aria-hidden="true"/>
+        <defs>
+          <linearGradient id="red-barrido" x1="0" y1="0" x2="1" y2="0"><stop offset="0" class="red__barrido-0"/><stop offset="1" class="red__barrido-1"/></linearGradient>
+        </defs>
+        <g class="red__barrido" aria-hidden="true"><path d="M{{ red.centro }} {{ red.centro }}L{{ red.centro + 300 }} {{ red.centro }}A300 300 0 0 0 {{ '%.1f'|format(red.centro + 300 * 0.9397) }} {{ '%.1f'|format(red.centro - 300 * 0.342) }}Z" fill="url(#red-barrido)"/></g>
         <g class="red__anillos" aria-hidden="true">
           <circle cx="{{ red.centro }}" cy="{{ red.centro }}" r="{{ red.r_int }}"/>
           <circle cx="{{ red.centro }}" cy="{{ red.centro }}" r="{{ red.r_ext }}"/>
@@ -64,6 +66,13 @@
           </g>
           <text class="red__nucleo-nombre" x="{{ red.centro }}" y="{{ red.centro - 2 }}" text-anchor="middle">isdown</text>
           <text class="red__nucleo-cifra" data-red-total x="{{ red.centro }}" y="{{ red.centro + 18 }}" text-anchor="middle">{{ red.total }} servicios</text>
+        </g>
+        {% set caidos = red.nodos|selectattr('estado', 'equalto', 'caido')|selectattr('anillo', 'equalto', 'exterior')|rejectattr('ancla', 'ne', 'middle')|list %}
+        <g class="red__notas" aria-hidden="true">
+        {% for n in caidos[:2] %}{% set tx = [[n.x, 96]|max, 544]|min %}{% set ty = n.y - 34 if n.y > 90 else n.y + 52 %}
+          <line class="red__guia" x1="{{ n.x }}" y1="{{ n.y - 9 if n.y > 90 else n.y + 9 }}" x2="{{ tx }}" y2="{{ ty + 6 if n.y > 90 else ty - 18 }}"/>
+          <text class="red__nota" x="{{ tx }}" y="{{ ty }}" text-anchor="middle"><tspan class="red__nota-cifra">{{ n.reportes or 0 }}</tspan><tspan class="red__nota-u"> reportes en 15 min</tspan></text>
+        {% endfor %}
         </g>
         {% for n in red.nodos %}
         <a href="/s/{{ n.slug }}" class="red__nodo row-{{ n.estado }}" data-slug="{{ n.slug }}" data-nodo

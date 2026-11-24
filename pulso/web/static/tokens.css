@@ -1,49 +1,56 @@
-/* isdown · sistema de diseño «Network Observatory» · tokens. Siempre oscuro (pedido del dueño).
-   Contraste medido sobre --bg: texto 16,9:1 · secundario 10,1:1 · tenue 6,3:1 · verde 11,4:1 ·
-   ámbar 12,0:1 · rojo 6,2:1 · azul 8,0:1 (mínimo WCAG AA 4,5:1). */
+/* isdown · tokens · tema Vantage de Hallmark (por pedido). Siempre oscuro.
+   Contraste sobre --bg: texto 17:1, secundario 11:1, tenue 6,6:1, lima 15:1, verde azulado 10:1,
+   ámbar 12:1, rojo 6,3:1 (WCAG AA 4,5:1). */
 :root {
   color-scheme: dark;
-  /* superficies: tres escalones sobre el fondo, sin negro puro */
-  --bg: oklch(15.5% 0.008 255);
-  --surface-1: oklch(19% 0.009 255);
-  --surface-2: oklch(22.5% 0.01 255);
-  --surface-3: oklch(26.5% 0.011 255);
-  --line: oklch(31% 0.012 255);
-  --line-soft: oklch(25.5% 0.01 255);
-  --control-line: oklch(48% 0.018 255);
-  /* texto */
-  --text: oklch(96.5% 0.004 255);
-  --text-2: oklch(81% 0.01 255);
-  --muted: oklch(68% 0.012 255);
-  /* semántica: el color solo dice estado; el azul solo dice «medición y conectividad» */
-  --up: oklch(80% 0.17 152);
-  --warn: oklch(84% 0.15 82);
-  --down: oklch(68% 0.2 27);
-  --none: oklch(64% 0.01 255);
-  --maint: oklch(78% 0.07 250);
-  --signal: oklch(74% 0.13 240);
-  --up-wash: oklch(23% 0.035 152);
-  --warn-wash: oklch(24% 0.04 82);
-  --down-wash: oklch(24% 0.06 27);
-  --signal-wash: oklch(23% 0.045 240);
-  --on-light: oklch(16% 0.01 255);
-  --focus: oklch(80% 0.12 240);
+  /* Vantage (por pedido del dueño): suelo azul-negro, tinta de acero, una señal lima para lo vivo y la acción */
+  --bg: oklch(13.5% 0.012 235);
+  --surface-1: oklch(17% 0.014 235);
+  --surface-2: oklch(21% 0.016 235);
+  --surface-3: oklch(25% 0.016 235);
+  --line: oklch(27% 0.014 235);
+  --line-soft: oklch(22% 0.014 235);
+  --line-2: oklch(34% 0.016 235);
+  --control-line: oklch(46% 0.018 235);
+  /* tinta */
+  --text: oklch(95% 0.006 230);
+  --text-2: oklch(82% 0.012 230);
+  --muted: oklch(68% 0.016 230);
+  /* señal: lima = en vivo, medido ahora, acción principal. Nunca un estado. */
+  --signal: oklch(89% 0.19 126);
+  --signal-hi: oklch(93% 0.17 126);
+  --on-signal: oklch(19% 0.04 126);
+  --signal-wash: oklch(22% 0.05 126);
+  /* estados: el color solo dice estado, siempre con su palabra y su forma */
+  --up: oklch(79% 0.1 175);
+  --warn: oklch(84% 0.15 78);
+  --down: oklch(69% 0.19 25);
+  --none: oklch(62% 0.016 230);
+  --maint: oklch(78% 0.06 250);
+  --up-wash: oklch(20% 0.03 175);
+  --warn-wash: oklch(21% 0.04 78);
+  --down-wash: oklch(20% 0.05 25);
+  --on-light: oklch(16% 0.012 235);
+  --focus: oklch(89% 0.19 126);
+  /* nube de puntos */
+  --point-lo: oklch(42% 0.04 245); --point-mid: oklch(70% 0.04 232); --point-hi: oklch(96% 0.02 215);
 
-  /* tipografía: sans del sistema para leer, mono para cifras y horas (telemetría) */
-  --font-sans: ui-sans-serif, system-ui, -apple-system, "Segoe UI Variable Text", "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
-  --font-mono: "Chivo Mono", ui-monospace, "Cascadia Mono", "SF Mono", Consolas, monospace;
-  --text-xs: 0.75rem; --text-sm: 0.875rem; --text-md: 1rem; --text-lg: 1.125rem; --text-xl: 1.375rem;
-  --text-2xl: 1.75rem; --text-3xl: 2.25rem;
-  --text-display: clamp(2rem, 1.35rem + 2.3vw, 3.15rem);
-  --weight-head: 650; --tracking-head: -0.022em;
+  /* tipografía: Geologica con esquinas afiladas en títulos; cifras en Geologica tabular, nunca mono */
+  --font-sans: "Geologica", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --font-mono: var(--font-sans);
+  --font-code: ui-monospace, "Cascadia Mono", "SF Mono", Consolas, monospace;
+  --text-xs: 0.8125rem; --text-sm: 0.9375rem; --text-md: 1.0625rem; --text-lg: 1.1875rem; --text-xl: 1.5rem;
+  --text-2xl: 2rem; --text-3xl: 2.5rem; --text-statement: clamp(3rem, 2rem + 4vw, 5.25rem);
+  --text-display: clamp(2.3rem, 1.4rem + 3vw, 3.9rem);
+  --weight-head: 300; --tracking-head: -0.035em;
 
   /* espacio: escala de 4 px */
   --space-3xs: 2px; --space-2xs: 4px; --space-xs: 8px; --space-sm: 12px; --space-md: 16px; --space-lg: 24px;
   --space-xl: 40px; --space-2xl: 64px; --space-3xl: 96px;
 
   /* forma: un radio por nivel (control, superficie) y bordes finos */
-  --radius-control: 6px; --radius-surface: 10px; --hair: 1px;
-  --shadow-pop: 0 12px 32px -12px oklch(5% 0.01 255 / 0.7), 0 0 0 1px var(--line);
+  --radius-control: 4px; --radius-surface: 4px; --radius-pill: 999px; --hair: 1px; --tick: 10px;
+  --shadow-pop: 0 0 0 1px var(--line-2);
 
   /* movimiento: duraciones y curvas únicas para todo el sitio */
   --dur-1: 120ms;  /* respuesta inmediata: hover, pulsación */

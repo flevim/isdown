@@ -171,7 +171,8 @@ def _slug_id(text: str) -> str:
     return "cat-" + "-".join(buscar.normalizar(text).split())
 
 
-templates.env.filters.update(fecha=_fmt, hace=_ago, slug_id=_slug_id, hora_cl=_hora_cl)
+templates.env.filters.update(fecha=_fmt, hace=_ago, slug_id=_slug_id, hora_cl=_hora_cl,
+                             iso=lambda dt: aware(dt).isoformat() if dt else "")
 
 
 CSP = ("default-src 'self'; img-src 'self' data:; style-src 'self'; script-src 'self'; connect-src 'self'; "

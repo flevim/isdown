@@ -1,9 +1,11 @@
-<div class="refresh">
+<div class="refresh acciones">
   {% if bot_url %}<a class="btn btn--primary" href="{{ bot_url }}" rel="noopener">Seguir por Telegram</a>{% endif %}
-  <a class="btn btn--quiet" href="" data-actualizar>Actualizar</a>
-  <button type="button" class="btn btn--quiet" data-fijar="{{ svc.slug }}" data-nombre="{{ svc.name }}" aria-pressed="false" hidden>Agregar a mi radar</button>
-  <a class="btn btn--quiet" href="/widgets?servicio={{ svc.slug|urlencode }}">Widget para tu sitio</a>
-  <button type="button" class="btn btn--quiet" data-compartir data-titulo="¿Está caído {{ svc.name }}?" hidden>Compartir</button>
-  <a class="btn btn--quiet" href="/corregir?servicio={{ svc.slug|urlencode }}">Pedir una corrección</a>
+  <button type="button" class="btn {{ 'btn--primary' if not bot_url }}" data-fijar="{{ svc.slug }}" data-nombre="{{ svc.name }}" aria-pressed="false" hidden>Agregar a mi radar</button>
+  <button type="button" class="btn" data-compartir data-titulo="¿Está caído {{ svc.name }}?" hidden>Compartir</button>
+  <span class="acciones__menores">
+    <a class="btn btn--quiet" href="" data-actualizar>Actualizar</a>
+    <a class="btn btn--quiet" href="/widgets?servicio={{ svc.slug|urlencode }}">Widget para tu sitio</a>
+    <a class="btn btn--quiet" href="/corregir?servicio={{ svc.slug|urlencode }}">Pedir una corrección</a>
+  </span>
   <p class="meta">Sitio revisado: <a href="{{ svc.url }}" rel="nofollow noopener" target="_blank">{{ svc.url }}</a>{% if not pago and official_url(svc.statuspage) %}<br>Página de estado oficial: <a href="{{ official_url(svc.statuspage) }}" rel="nofollow noopener" target="_blank">{{ official_url(svc.statuspage) }}</a>{% endif %}</p>
 </div>

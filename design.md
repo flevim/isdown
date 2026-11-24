@@ -2,7 +2,8 @@
 
 ## Sistema
 
-- Dirección visual propia, **Network Observatory**. Una consola pública para saber qué servicio falla y consultar la evidencia en una sola visita.
+- Material **Vantage** de Hallmark (elegido por el dueño el 24-11-2026) sobre la estructura Network Observatory. Una consola pública para saber qué servicio falla y consultar la evidencia en una sola visita.
+- Vantage aporta: suelo azul-negro, tinta de acero, Geologica liviana con esquinas afiladas (alojada en el sitio), marcos con solo las esquinas marcadas (`.ticks`), cifras con su unidad y puntos en vez de líneas.
 - Base oscura, neutra y mate. Los datos y la búsqueda tienen prioridad visual. El grafo de portada relaciona isdown con los servicios que monitoriza.
 - Technical Minimalism aporta la tipografía y el ritmo editorial de las fichas. Modern Operations Center aporta la densidad del directorio y la línea de tiempo.
 - Mantener la marca isdown, la arquitectura FastAPI y Jinja y las rutas, formularios y señales existentes.
@@ -12,12 +13,13 @@
 La fuente es `pulso/web/static/tokens.css`.
 
 - Fondo `--bg`, superficies `--surface-1` a `--surface-3`, bordes `--line` y `--line-soft`. `--text` es el texto principal y `--muted` son metadatos.
-- `--up` verde para funciona, `--warn` ámbar para degradación, `--down` rojo para caída, `--none` gris para cobertura insuficiente. `--signal` azul para monitoreo o foco. El estado siempre tiene texto y, donde hay símbolo, una forma equivalente.
-- `--font-sans` para interfaz y titulares, `--font-mono` para cifras, latencia y horas. La escala de espacios sigue incrementos de 4 px. El contenedor limita el ancho a 1280 px.
+- `--signal` lima: solo lo vivo (pulsos, barrido, foco) y la acción principal (botón en píldora). Nunca un estado ni un dato.
+- `--up` verde azulado para funciona (distinto del lima), `--warn` ámbar para degradación, `--down` rojo para caída, `--none` gris para cobertura insuficiente. `--signal` azul para monitoreo o foco. El estado siempre tiene texto y, donde hay símbolo, una forma equivalente.
+- `--font-sans` (Geologica): títulos en 300 con `"SHRP" 100`, texto en 300, cifras en 400 tabular con la unidad (`.u`) en tenue. `--font-mono` apunta a Geologica; `--font-code` es la única monoespaciada, solo para código. La escala de espacios sigue incrementos de 4 px. El contenedor limita el ancho a 1280 px.
 
 ## Componentes
 
-- Controles con borde fino y radio de 6 px, foco inmediato y área táctil de al menos 44 px. Habrá una acción primaria por grupo y tendencia a filas divisorias en grupos densos.
+- Botones en píldora: primario lima, secundario de línea fina, terciario solo texto (`btn--quiet`). Entradas con radio de 4 px. Controles foco inmediato y área táctil de al menos 44 px. Habrá una acción primaria por grupo y tendencia a filas divisorias en grupos densos.
 - Separar mediciones de isdown, reportes de visitantes y avisos de proveedores con etiquetas textuales. Los vacíos, la antigüedad y los fallos de conexión se comunican junto a la información afectada.
 - Priorizar líneas y gráficas con ejes y unidades, y mantener alternativas de lectura para los SVG. El diagrama de pagos comunica etapas conceptuales y alcance de la evidencia.
 

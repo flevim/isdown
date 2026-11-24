@@ -28,28 +28,38 @@
 </nav>
 
 <div class="answer">
-  <section class="answer__plate row-{{ state }}" data-slug="{{ svc.slug }}" aria-label="{{ 'Mediciones y reportes del sitio web' if pago else 'Estado actual' }}">
+  <section class="answer__plate ticks row-{{ state }}" data-slug="{{ svc.slug }}" aria-label="{{ 'Mediciones y reportes del sitio web' if pago else 'Estado actual' }}">
     <div class="ficha__estado">
       {% if pago %}<h2 class="pago-etiqueta">Estado general del sitio</h2>{% endif %}
       <p class="ficha__veredicto">{{ state_text(state) }}</p>
-      {% if st and st.state == state and state != 'desconocido' %}<p class="since">Desde {{ st.since|hace }}</p>{% endif %}
+      {% if st and st.state == state and state != 'desconocido' %}
+      <p class="ficha__cronometro" data-desde="{{ st.since|iso }}">{{ 'Lleva' if state in ('caido', 'problemas', 'degradado', 'mantenimiento') else 'Funciona hace' }} <time class="figure" datetime="{{ st.since|iso }}" data-transcurrido>{{ st.since|hace|replace('hace ', '') }}</time><span class="since"> desde las {{ st.since|hora_cl }} (Chile)</span></p>
+      {% endif %}
     </div>
+    <dl class="plate-stats">
+      <div><dt>Disponibilidad 24 h</dt><dd>{% if uptime is not none %}{{ '%.2f'|format(uptime)|replace('.', ',') }}<span class="u"> %</span>{% else %}Sin dato{% endif %}</dd></div>
+      <div><dt>Respuesta</dt><dd>{% if latencia %}{{ latencia }}<span class="u"> ms</span>{% else %}Sin dato{% endif %}</dd></div>
+      <div><dt>Última revisión</dt><dd>{% if ultima %}{{ ultima|hace|replace('hace menos de 1 min', 'recién') }}{% else %}Sin dato{% endif %}</dd></div>
+    </dl>
+    {# Corte de 24 h: una columna de puntos por media hora. La guía marca dónde empezó la falla actual. #}
+    {% set corte = namespace(inicio=none) %}
+    {% if barra and barra[-1].cls == 'bad' %}{% for b in barra %}{% if b.cls != 'bad' %}{% set corte.inicio = none %}{% elif corte.inicio is none %}{% set corte.inicio = loop.index0 %}{% endif %}{% endfor %}{% endif %}
+    <figure class="corte">
+      <svg class="corte__svg" viewBox="0 0 480 64" preserveAspectRatio="none" role="img" aria-label="Disponibilidad de las últimas 24 horas en bloques de 30 minutos{% if corte.inicio is not none %}; falla continua desde las {{ barra[corte.inicio].t|hora_cl }}{% endif %}">
+        {% for b in barra %}{% set x = loop.index0 * 10 + 5 %}
+        <g class="corte__col corte__col--{{ b.cls }}"><title>{{ b.t|hora_cl }}: {{ {'ok': 'respondió', 'warn': 'fallas parciales', 'bad': 'sin respuesta', 'none': 'sin datos'}[b.cls] }}</title>
+          {% for k in range({'ok': 5, 'warn': 3, 'bad': 1, 'none': 1}[b.cls]) %}<circle cx="{{ x }}" cy="{{ 58 - k * 7 }}" r="{{ '2.2' if b.cls != 'none' else '1.2' }}"/>{% endfor %}
+        </g>{% endfor %}
+        {% if corte.inicio is not none %}{% set cx = corte.inicio * 10 + 5 %}<line class="corte__guia" x1="{{ cx }}" y1="54" x2="{{ cx }}" y2="6"/><circle class="corte__marca" cx="{{ cx }}" cy="58" r="3"/>{% endif %}
+      </svg>
+      {% if corte.inicio is not none %}<figcaption class="corte__nota" data-pos="{{ '%.1f'|format(100 * (corte.inicio * 10 + 5) / 480) }}">Sin respuesta desde las <time class="figure">{{ barra[corte.inicio].t|hora_cl }}</time></figcaption>{% endif %}
+      <p class="axis"><span>hace 24 h</span><span>ahora</span></p>
+    </figure>
     <ul class="ficha__evidencia" aria-label="Fuentes del estado">
       <li><a href="#h-mediciones">Mediciones</a><span>{% if evidence.probes %}{{ evidence.probes }} de {{ evidence.possible }} ubicaciones activas{% if evidence.probes == 1 %} (cobertura limitada){% endif %}{% else %}Sin mediciones web recientes{% endif %}</span></li>
       {% if not pago and official %}<li><a href="#h-oficial">Fuente oficial</a><span>{% if evidence.source_fresh %}Leída {{ official.fetched_at|hora_cl }} (Chile){% else %}Sin lectura reciente{% endif %}</span></li>{% endif %}
       <li><a href="#h-reportes">Reportes de visitantes</a><span>{{ evidence.reports }} {{ 'reciente' if evidence.reports == 1 else 'recientes' }}</span></li>
     </ul>
-    <dl class="plate-stats">
-      <div><dt>Disponibilidad 24 h</dt><dd>{% if uptime is not none %}{{ '%.2f'|format(uptime)|replace('.', ',') }} %{% else %}Sin dato{% endif %}</dd></div>
-      <div><dt>Respuesta</dt><dd>{% if latencia %}{{ latencia }} ms{% else %}Sin dato{% endif %}</dd></div>
-      <div><dt>Última revisión</dt><dd>{% if ultima %}{{ ultima|hace|replace('hace menos de 1 min', 'recién') }}{% else %}Sin dato{% endif %}</dd></div>
-    </dl>
-    <div class="plate-bar">
-      <div class="plate-bar__cells" role="img" aria-label="Disponibilidad de las últimas 24 horas, en bloques de 30 minutos">
-        {% for b in barra %}<span class="pb pb--{{ b.cls }}" title="{{ b.t|hora_cl }}"></span>{% endfor %}
-      </div>
-      <p class="axis"><span>hace 24 h</span><span>ahora</span></p>
-    </div>
     {% if st and st.regions %}
     <div class="ficha__ubicaciones">
     <p class="meta" id="ultimas-ubicaciones">{{ 'Última observación por ubicación' if state == 'desconocido' or not evidence.probes else 'Estado por ubicación' }}</p>

@@ -126,6 +126,7 @@
   }
   function moving() { return connected && onscreen && !document.hidden && !reduced.matches && typeof svg.animate === "function"; }
   function motion() {
+    graph.classList.toggle("red--quieto", !moving());  // el barrido se detiene con el resto
     if (moving()) {
       if (!ticker) ticker = setInterval(pulse, 3500);
       return;
