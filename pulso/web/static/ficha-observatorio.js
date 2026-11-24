@@ -8,7 +8,7 @@
   function contar() {
     var s = Math.max(0, Math.floor((Date.now() - desde) / 1000));
     var d = Math.floor(s / 86400), h = Math.floor(s / 3600) % 24, m = Math.floor(s / 60) % 60;
-    salida.textContent = d ? d + " d " + h + " h" : h ? h + " h " + dos(m) + " min" : m + " min " + dos(s % 60) + " s";
+    salida.textContent = d ? d + " d " + h + " h" : h ? h + " h " + dos(m) + " min" : m ? m + " min " + dos(s % 60) + " s" : s + " s";
   }
   if (salida && Number.isFinite(desde)) {
     contar();

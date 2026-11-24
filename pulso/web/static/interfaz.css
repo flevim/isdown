@@ -81,11 +81,13 @@ summary { cursor: pointer; }
 .st-mantenimiento, .row-mantenimiento { --state: var(--maint); }
 .st-desconocido, .row-desconocido { --state: var(--none); }
 .st { display: inline-flex; align-items: center; gap: var(--space-2xs); color: var(--state, var(--text-2)); font-weight: 500; line-height: 1.35; overflow-wrap: normal; }
-.st::before { inline-size: .63em; block-size: .63em; flex: none; content: ""; border-radius: 50%; background: currentColor; }
+.st::before { inline-size: .63em; block-size: .63em; flex: none; content: ""; border-radius: 50%; background: var(--state, currentColor); }
+/* En listas largas lo que funciona va en acero: el color fuerte queda para lo que falla */
+:is(.directorio__servicio, .red__lista li, .mine li, .suggest__item, .domino__tree li, td.state) .st-operativo { color: var(--text-2); font-weight: 300; }
 .st-problemas::before, .st-degradado::before { border-radius: 0; clip-path: polygon(50% 0, 100% 100%, 0 100%); }
 .st-caido::before { border-radius: 0; clip-path: polygon(16% 0, 50% 34%, 84% 0, 100% 16%, 66% 50%, 100% 84%, 84% 100%, 50% 66%, 16% 100%, 0 84%, 34% 50%, 0 16%); }
 .st-mantenimiento::before { border-radius: 1px; }
-.st-desconocido::before { background: transparent; border: var(--hair) solid currentColor; }
+.st-desconocido::before { background: transparent; border: var(--hair) solid var(--state, currentColor); }
 .glifo { width: 12px; height: 12px; flex: none; fill: currentColor; }
 .glifo--up { color: var(--up); }
 .glifo--warn { color: var(--warn); }
@@ -120,10 +122,10 @@ td.state .st { white-space: nowrap; }
 .chart .av-warn, .chart .bar-rep { fill: var(--warn); }
 .chart .av-bad { fill: var(--down); }
 .chart .av-none { fill: var(--surface-3); }
-.chart .lat { fill: none; stroke: var(--signal); stroke-width: 1.8px; vector-effect: non-scaling-stroke; }
+.chart .lat { fill: none; stroke: var(--point-hi); stroke-width: 1.8px; vector-effect: non-scaling-stroke; }
 .axis { display: flex; justify-content: space-between; color: var(--muted); font-size: var(--text-xs); margin-block-start: var(--space-2xs); }
 .fuente { color: var(--text-2); font-size: var(--text-sm); }
-.fuente--medicion { border-inline-start: 2px solid var(--signal); }
+.fuente--medicion { border-inline-start: 2px solid var(--point-mid); }
 .fuente--reportes { border-inline-start: 2px solid var(--none); }
 .fuente--oficial { border-inline-start: 2px solid var(--line); }
 .fuente:is(.fuente--medicion, .fuente--reportes, .fuente--oficial) { padding-inline-start: var(--space-xs); }

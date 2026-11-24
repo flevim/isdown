@@ -75,7 +75,7 @@
 .ficha__grafico .av-warn { fill: var(--warn); }
 .ficha__grafico .av-bad { fill: var(--down); }
 .ficha__grafico .bar-rep { fill: var(--text-2); }
-.ficha__grafico .lat { stroke: var(--signal); stroke-width: 2; }
+.ficha__grafico .lat { stroke: var(--point-hi); stroke-width: 1.6; }
 .ficha__recuento { color: var(--text-2); font-size: var(--text-sm); margin-block: var(--space-xs) var(--space-md); }
 .ficha__recuento strong { color: var(--text); font-family: var(--font-mono); font-size: var(--text-xl); }
 .ficha__rejilla { stroke: var(--line); stroke-width: 1; }
