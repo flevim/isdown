@@ -172,6 +172,20 @@ cd /c/Users/flevin/Documents/Pulso/deploy/sonda && docker compose -p pulso-sonda
 - **La API pública** entrega fechas ISO 8601 con zona horaria explícita (UTC), que cualquier
   programa convierte sin ambigüedad.
 
+### Incidente del 23-11-2026: web congelada ~15 h (resuelto y desplegado el 24-11-2026)
+
+- **Causa:** el control de nonces de las sondas v2 hacía consultas bloqueantes dentro de una función
+  `async`. Dos peticiones compitieron por un candado y el único bucle de eventos de uvicorn quedó
+  detenido (Caddy respondía 502).
+- **Corrección:** nada de base de datos en funciones `async` (se usa `run_in_threadpool`). Además:
+  - PostgreSQL con `lock_timeout` de 10 s, `idle_in_transaction_session_timeout` de 1 min y
+    `statement_timeout` de 2 min para la aplicación;
+  - healthcheck de la web en Docker;
+  - `/opt/pulso/scripts/vigilante_web.sh` en el cron del VPS, que la reinicia si queda «unhealthy»
+    (registro en `/var/log/isdown-vigilante.log`);
+  - la prueba `test_ninguna_funcion_asincrona_usa_la_base_directamente`.
+- **Pendiente que lo habría avisado antes:** el monitor de UptimeRobot.
+
 ### Cosas que ya se aprendieron (no repetir errores)
 
 - **Falsas alarmas reales corregidas:**
