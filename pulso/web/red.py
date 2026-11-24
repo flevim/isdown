@@ -22,7 +22,7 @@ INTERIOR = ("transbank", "mercado-pago", "khipu", "bancoestado", "santander-chil
 EXTERIOR = ("aws", "cloudflare", "google-cloud", "whatsapp", "entel", "movistar-chile", "claveunica", "sii")
 NOMBRE_CORTO = {"transbank": "Webpay", "aws": "AWS", "sii": "SII", "santander-chile": "Santander",
                 "movistar-chile": "Movistar", "mercado-pago": "Mercado Pago", "google-cloud": "Google Cloud"}
-EXTRA_MAX = 3  # servicios fallando que no están en los anillos: se suman al exterior
+MAX_NODOS = 16  # con muchas fallas el grafo crece hasta aquí; el resto se cuenta y se lista en el feed
 CENTRO, R_INT, R_EXT = 320, 138, 230
 ORDEN_ESTADO = ("operativo", "mantenimiento", "degradado", "problemas", "caido", "desconocido")
 
@@ -56,10 +56,18 @@ def _posiciones(n: int, radio: int, giro: float) -> list[tuple[float, float, flo
 def red_portada(db: Session, rows: list[tuple[Service, ServiceState | None]], estado, fallando_slugs: list[str]) -> dict:
     """`estado(st)` es la función de la app que considera la frescura del motor."""
     por_slug = {svc.slug: (svc, st) for svc, st in rows}
+    # Lo que falla tiene prioridad: siempre entra al grafo, aunque no sea uno de los fijos.
+    # Primero ocupa el lugar de un fijo del anillo exterior que funciona; si fallan muchos,
+    # el anillo crece hasta MAX_NODOS y el resto se cuenta aparte.
+    fallan = [s for s in dict.fromkeys(fallando_slugs) if s in por_slug]
     interior = [s for s in INTERIOR if s in por_slug]
-    exterior = [s for s in EXTERIOR if s in por_slug]
-    extra = [s for s in fallando_slugs if s not in interior and s not in exterior][:EXTRA_MAX]
-    exterior += extra
+    fijos = [s for s in EXTERIOR if s in por_slug]
+    extras = [s for s in fallan if s not in interior and s not in fijos]
+    fijos_fallando = [s for s in fijos if s in fallan]
+    cupo = max(len(fijos), min(MAX_NODOS - len(interior), len(extras) + len(fijos_fallando)))
+    elegidos = set((fijos_fallando + extras + [s for s in fijos if s not in fallan])[:cupo])
+    exterior = [s for s in fijos if s in elegidos] + [s for s in extras if s in elegidos]
+    fuera = sum(s not in elegidos for s in extras)
     nodos = []
     for anillo, slugs, radio, giro in (("interior", interior, R_INT, -math.pi / 2),
                                       ("exterior", exterior, R_EXT, -math.pi / 2 + math.pi / max(len(exterior), 1))):
@@ -110,4 +118,5 @@ def red_portada(db: Session, rows: list[tuple[Service, ServiceState | None]], es
         arcos.append({"estado": e, "n": conteo[e], "largo": round(max(largo - 1.5, 0), 2), "inicio": round(-acumulado, 2)})
         acumulado += largo
     return {"nodos": nodos, "enlaces": enlaces, "arcos": arcos, "circ": round(circ, 2), "total": len(rows),
-            "centro": CENTRO, "r_int": R_INT, "r_ext": R_EXT}
+            "centro": CENTRO, "r_int": R_INT, "r_ext": R_EXT, "fuera": fuera,
+            "priorizados": [s for s in extras if s in elegidos]}

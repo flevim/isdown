@@ -30,8 +30,8 @@
 .ficha__estado { display: grid; gap: var(--space-xs); }
 .ficha__estado h2 { font-size: var(--text-md); margin: 0; }
 .ficha__veredicto { margin: 0; }
-.ficha .ficha__veredicto .st { gap: var(--space-sm); padding: 0; color: var(--ficha-estado); background: none; font-size: var(--text-statement); font-weight: 200; font-variation-settings: "SHRP" 100; letter-spacing: -0.045em; line-height: .95; transition: color var(--dur-4) var(--ease-out); }
-.ficha .ficha__veredicto .st::before { inline-size: .32em; block-size: .32em; }
+.ficha .ficha__veredicto .st { gap: var(--space-sm); padding: 0; color: var(--ficha-estado); background: none; font-size: clamp(1.75rem, 1.35rem + 1.3vw, 2.5rem); font-weight: 300; font-variation-settings: "SHRP" 100; letter-spacing: -0.03em; line-height: 1.05; transition: color var(--dur-4) var(--ease-out); }
+.ficha .ficha__veredicto .st::before { inline-size: .42em; block-size: .42em; }
 .ficha__cronometro { color: var(--text-2); font-size: var(--text-lg); }
 .ficha__cronometro .figure { color: var(--text); font-size: var(--text-xl); letter-spacing: -0.01em; }
 .ficha__cronometro .since { color: var(--muted); font-size: var(--text-sm); }

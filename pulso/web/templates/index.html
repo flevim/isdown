@@ -40,7 +40,7 @@
   </div>
 
   <figure class="red ticks" data-red aria-labelledby="red-titulo">
-    <figcaption class="red__titulo" id="red-titulo"><span>Red de monitoreo</span><span class="figure">{{ red.nodos|length }} servicios clave</span></figcaption>
+    <figcaption class="red__titulo" id="red-titulo"><span>Red de monitoreo</span><span class="figure">{{ red.nodos|length }} servicios{% if red.priorizados %}, {{ red.priorizados|length }} sumados por tener problemas{% endif %}{% if red.fuera %}. <a href="#h-fallando">{{ red.fuera }} más en «Fallando ahora»</a>{% endif %}</span></figcaption>
     <div class="red__lienzo">
       <svg class="red__svg" viewBox="0 0 640 640" role="group" aria-label="Grafo de servicios clave con su estado actual">
         <defs>

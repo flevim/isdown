@@ -426,7 +426,7 @@ def inicio(request: Request, q: str = "", pais: str = "", db: Session = Depends(
         "fallando": fallando[:8], "mas_fallando": max(0, len(fallando) - 8), "counts": counts, "lentos": lentos, "cats": cats,
         "top_reportados": top_reportados, "mapa": _mapa_chile(db, now), "regions": _regions_alive(db), "total": len(rows),
         "recuperados": recuperados,
-        "red": red_portada(db, rows, _state, [f["svc"].slug for f in fallando])})
+        "red": red_portada(db, rows, _state, [f["svc"].slug for f in fallando] + [x.slug for x in lentos])})
 
 
 @app.get("/servicios", response_class=HTMLResponse)

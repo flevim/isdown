@@ -74,3 +74,25 @@ def test_ficha_que_volvio(client):
     assert "Me pasa a mí, reportar" not in html
     portada = client.get("/").text
     assert "Volvieron hace poco" in portada and 'data-hace' in portada
+
+
+def test_red_prioriza_lo_que_falla(client):
+    from pulso.web.red import EXTERIOR, INTERIOR, MAX_NODOS
+    with session_scope() as db:
+        otros = [s for (s,) in db.query(Service.slug).order_by(Service.slug)
+                 if s not in INTERIOR and s not in EXTERIOR][:14]
+    _estado(otros[0], "caido")
+    html = client.get("/").text
+    assert f'row-caido" data-slug="{otros[0]}" data-nodo' in html
+    for slug in otros[1:]:
+        _estado(slug, "problemas")
+    html = client.get("/").text
+    assert html.count("data-nodo") <= MAX_NODOS
+    assert f'data-slug="{otros[0]}" data-nodo' in html  # el caído sigue primero
+    assert "más en «Fallando ahora»" in html
+
+
+def test_estado_de_la_ficha_no_es_gigante():
+    css = open("pulso/web/static/ficha-observatorio.css", encoding="utf-8").read()
+    regla = css.split(".ficha .ficha__veredicto .st {", 1)[1].split("}", 1)[0]
+    assert "--text-statement" not in regla and "2.5rem" in regla
