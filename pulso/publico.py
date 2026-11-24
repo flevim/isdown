@@ -86,7 +86,7 @@ def resumen(s: Session, servicios: list[Service], now: datetime) -> dict[int, di
                 "ultima_medicion": ultima,
                 "antiguedad_s": int((now - ultima).total_seconds()) if ultima else None,
                 "redes_con_medicion_fresca": len(redes),
-                "redes_disponibles": len({sondas.red(r) for r in vivas}),
+                "redes_disponibles": len({sondas.red(r) for r in vivas if sondas.mide(r, svc.slug)}),
                 "fuente_oficial_fresca": official_fresh(oficial, now) if oficial else False,
             },
             "incidente": {"id": inc.id, "desde": aware(inc.started_at),

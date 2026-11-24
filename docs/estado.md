@@ -1,5 +1,18 @@
 # Estado del proyecto (18-11-2026, actualizado)
 
+## Sonda de Cloudflare: pasa a consenso (24-11-2026, 17:00 hora de Chile)
+
+- **Decisión del dueño:** `PULSO_PROBE_MODES={"cloudflare":"consenso"}`. El motor vota con tres redes (`cloudflare`, `hogar` y `vultr`) en sus 5 servicios: transbank, mercado-pago, khipu, bancoestado y claveunica.
+- **Evidencia de la observación (etapa B):**
+  - 2.545 mediciones y 100 % de acuerdo con el VPS y el PC en 525 ventanas de 5 min: ninguna falsa alarma y ninguna caída que se le escapara.
+  - CPU de 6 a 7 ms por ejecución (límite de 10 ms en el plan gratis), sin excepciones ni errores.
+  - Solo unas 8,5 h válidas: hubo un hueco de 15 h por la caída del central del 23-11, no por el Worker.
+  - En la ventana no hubo caídas reales de esos servicios: todavía no la hemos visto detectar una.
+- **No ampliar el mismo Worker a 10 servicios:** con 5 ya usa 6 a 7 ms de 10. Para crecer, usar una segunda copia (`cloudflare-2`, `ISDOWN_FRAGMENTO=1`) con su propio presupuesto, que empiece en observación.
+- **Respaldo de la configuración:** `/opt/pulso/deploy/central/.env.antes-cloudflare-consenso`.
+- **Volver a observación:** `PULSO_PROBE_MODES={"cloudflare":"observacion"}` y `docker compose up -d web scheduler`.
+- **Etapa D:** observar entre 24 y 48 h con voto. Si Cloudflare queda «sospechosa» o aparecen desacuerdos sin explicación, volver a observación.
+
 ## Resultados
 
 - **41 pruebas automáticas pasan**: reglas de consenso, bloqueos, sitios nunca vistos funcionando,

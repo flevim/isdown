@@ -500,7 +500,8 @@ def servicio(request: Request, slug: str, db: Session = Depends(get_db)):
     ).group_by(Check.region)).all())
     ultima = max(last_checks.values(), default=None)
     recent_regions = {region for region, ts in last_checks.items() if now - aware(ts) <= timedelta(minutes=3)}
-    active_regions = {r.name for r in _regions_alive(db)}
+    # Solo cuentan las sondas que tienen este servicio a su cargo (Cloudflare mide un alcance acotado).
+    active_regions = {r.name for r in _regions_alive(db) if sondas.mide(r.name, svc.slug)}
     fresh_probes = recent_regions & active_regions
     source_fresh = official_fresh(official, now)
     reports_recent = st.reports_recent if st and now - aware(st.updated_at) <= timedelta(minutes=3) else 0

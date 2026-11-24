@@ -71,6 +71,11 @@ def tiene_alcance(probe: str) -> bool:
     return probe in get_settings().probe_scopes
 
 
+def mide(probe: str, slug: str) -> bool:
+    """¿Esta sonda tiene a su cargo este servicio? Sin alcance declarado, mide todo el catálogo."""
+    return not tiene_alcance(probe) or slug in get_settings().probe_scopes.get(probe, [])
+
+
 def lote(s: Session, probe: str, fragmento: int) -> list[Service]:
     """Servicios del fragmento pedido (el alcance se divide en trozos de tamano_lote, en orden).
 

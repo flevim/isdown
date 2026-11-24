@@ -96,3 +96,11 @@ def test_estado_de_la_ficha_no_es_gigante():
     css = open("pulso/web/static/ficha-observatorio.css", encoding="utf-8").read()
     regla = css.split(".ficha .ficha__veredicto .st {", 1)[1].split("}", 1)[0]
     assert "--text-statement" not in regla and "2.5rem" in regla
+
+
+def test_ubicaciones_posibles_respetan_el_alcance(monkeypatch):
+    from pulso import sondas
+    from pulso.config import get_settings
+    monkeypatch.setitem(get_settings().probe_scopes, "cloudflare", ["bancoestado"])
+    assert sondas.mide("cloudflare", "bancoestado") and not sondas.mide("cloudflare", "whatsapp")
+    assert sondas.mide("santiago", "whatsapp")  # sin alcance declarado: mide todo
