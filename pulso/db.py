@@ -38,6 +38,11 @@ def init_engine(url: str | None = None) -> Engine:
         kw["connect_args"] = {"check_same_thread": False}
     else:
         kw.update(pool_pre_ping=True, pool_size=10, max_overflow=10)
+        # Red de seguridad (incidente del 23-11-2026: una transacción quedó abierta 15 h y la web se
+        # congeló): una espera de candado se corta a los 10 s, una transacción abandonada se cierra al
+        # minuto y ninguna consulta puede durar más de 2 min.
+        kw["connect_args"] = {"options": "-c lock_timeout=10000 -c idle_in_transaction_session_timeout=60000 "
+                                         "-c statement_timeout=120000"}
     _engine = create_engine(url, **kw)
     _Session = sessionmaker(_engine, expire_on_commit=False)
     return _engine

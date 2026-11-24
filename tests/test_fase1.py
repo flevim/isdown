@@ -653,3 +653,40 @@ def test_fechas_se_muestran_en_hora_de_chile():
     a = datetime(2026, 4, 5, 2, 30, tzinfo=timezone.utc)
     b = datetime(2026, 4, 5, 3, 30, tzinfo=timezone.utc)
     assert a < b and _fmt(a) == _fmt(b) == "04-04-2026 23:30"
+
+
+def test_ninguna_funcion_asincrona_usa_la_base_directamente():
+    """Regresión del incidente del 23-11-2026: una función `async def` que hace consultas bloqueantes
+    congela el único bucle de eventos; con dos peticiones compitiendo por un candado, la web quedó
+    colgada 15 horas. Toda consulta debe ir en funciones normales o vía run_in_threadpool."""
+    import ast
+    import pathlib
+
+    prohibidas = {"execute", "scalar", "scalars", "get", "add", "add_all", "flush", "query", "merge", "commit"}
+    hallazgos = []
+    for archivo in pathlib.Path("pulso/web").glob("*.py"):
+        arbol = ast.parse(archivo.read_text(encoding="utf-8"))
+        for funcion in ast.walk(arbol):
+            if not isinstance(funcion, ast.AsyncFunctionDef) or funcion.name == "lifespan":
+                continue  # lifespan corre una vez al arrancar, antes de atender visitas
+            for nodo in ast.walk(funcion):
+                if isinstance(nodo, ast.With) and any("session_scope" in ast.unparse(i.context_expr) for i in nodo.items):
+                    hallazgos.append(f"{archivo.name}:{funcion.name} usa session_scope")
+                if (isinstance(nodo, ast.Call) and isinstance(nodo.func, ast.Attribute)
+                        and isinstance(nodo.func.value, ast.Name) and nodo.func.value.id in {"db", "s", "session"}
+                        and nodo.func.attr in prohibidas):
+                    hallazgos.append(f"{archivo.name}:{funcion.name} llama {nodo.func.value.id}.{nodo.func.attr}()")
+    assert not hallazgos, hallazgos
+
+
+def test_postgres_con_tiempos_maximos(monkeypatch):
+    from pulso import db as dbmod
+
+    capturado = {}
+    monkeypatch.setattr(dbmod, "create_engine", lambda url, **kw: capturado.update(kw) or object())
+    monkeypatch.setattr(dbmod, "sessionmaker", lambda *a, **k: None)
+    dbmod.init_engine("postgresql+psycopg://u:p@localhost/x")
+    opciones = capturado["connect_args"]["options"]
+    assert "lock_timeout" in opciones and "idle_in_transaction_session_timeout" in opciones
+    monkeypatch.undo()
+    dbmod.init_engine(get_settings().database_url)  # deja el motor de pruebas como estaba

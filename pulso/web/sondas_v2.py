@@ -12,16 +12,17 @@ import time
 from datetime import datetime, timedelta
 
 from fastapi import APIRouter, Depends, HTTPException, Request
+from starlette.concurrency import run_in_threadpool
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field, ValidationError
-from sqlalchemy import delete, select
+from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from .. import sondas
 from ..checker import FAIL_KINDS
 from ..config import get_settings
-from ..db import aware, get_db, utcnow
+from ..db import aware, get_db, session_scope, utcnow
 from ..models import Check, Dependency, ProbeBatch, ProbeNonce, ProbeState, Region, Service
 
 log = logging.getLogger("pulso.sondas")
@@ -62,7 +63,18 @@ class Latido(BaseModel):
     colo: str = Field(default="", max_length=8)
 
 
-async def sonda_v2(request: Request, db: Session = Depends(get_db)) -> tuple[str, bytes]:
+def _registrar_nonce(probe: str, nonce: str) -> None:
+    """Anota el nonce (clave única): si ya existe, es un replay. Corre en el grupo de hilos con su
+    propia transacción corta, nunca en el bucle de eventos (ver docs/estado.md, incidente 23-11-2026).
+    Los nonces viejos los borra la tarea de retención, no cada petición."""
+    try:
+        with session_scope() as s:
+            s.add(ProbeNonce(probe=probe, nonce=nonce, ts=utcnow()))
+    except IntegrityError:
+        raise HTTPException(401, "nonce repetido") from None
+
+
+async def sonda_v2(request: Request) -> tuple[str, bytes]:
     """Verifica la firma v2 y devuelve (sonda, cuerpo). No registra cabeceras ni cuerpos.
 
     Deja en request.state.desfase el desfase de reloj de la sonda (hora del central − hora firmada),
@@ -88,16 +100,7 @@ async def sonda_v2(request: Request, db: Session = Depends(get_db)) -> tuple[str
         raise HTTPException(401, "firma inválida")
     if sondas.modo(probe) == "desactivada":
         raise HTTPException(403, "sonda desactivada")
-    now = utcnow()
-    db.execute(delete(ProbeNonce).where(ProbeNonce.ts < now - NONCE_TTL))
-    if db.get(ProbeNonce, (probe, nonce)) is not None:
-        raise HTTPException(401, "nonce repetido")
-    db.add(ProbeNonce(probe=probe, nonce=nonce, ts=now))
-    try:
-        db.flush()
-    except IntegrityError:  # otra petición con el mismo nonce al mismo tiempo
-        db.rollback()
-        raise HTTPException(401, "nonce repetido") from None
+    await run_in_threadpool(_registrar_nonce, probe, nonce)
     return probe, cuerpo
 
 

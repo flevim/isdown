@@ -43,6 +43,14 @@ services:
     build: ../..
     pull_policy: build
     volumes: ["./data:/app/data:ro"]
+    # Si la web deja de responder (aunque el contenedor siga "Up"), Docker la marca "unhealthy" y
+    # scripts/vigilante_web.sh (cron del VPS) la reinicia.
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8090/robots.txt', timeout=5)"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 40s
     depends_on:
       db: {condition: service_healthy}
 

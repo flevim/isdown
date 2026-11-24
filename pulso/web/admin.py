@@ -21,6 +21,7 @@ from urllib.parse import parse_qs, urlencode, urlsplit
 
 from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import HTMLResponse, RedirectResponse
+from starlette.concurrency import run_in_threadpool
 from datetime import datetime, timedelta
 
 from sqlalchemy import delete, select, update
@@ -146,7 +147,8 @@ async def login(request: Request):
     form = await read_form(request)
     if not _limit(request):
         return _page(request, "admin_login.html", {"error": "Demasiados intentos. Espera unos minutos."}, 429)
-    if not verify_password(form.get("clave", ""), get_settings().admin_password_hash):
+    # scrypt usa CPU a propósito: fuera del bucle de eventos para no congelar la web.
+    if not await run_in_threadpool(verify_password, form.get("clave", ""), get_settings().admin_password_hash):
         log.warning("ingreso fallido al panel desde %s", request.client.host if request.client else "?")
         return _page(request, "admin_login.html", {"error": "Contraseña incorrecta."}, 401)
     token, _ = make_session()
@@ -215,6 +217,10 @@ def nuevo_form(request: Request, sess: dict = Depends(require_admin)):
 @router.post("/servicios/nuevo")
 async def nuevo(request: Request, sess: dict = Depends(require_admin), db: Session = Depends(get_db)):
     form = await read_form(request, sess)
+    return await run_in_threadpool(_nuevo, request, form, sess, db)
+
+
+def _nuevo(request: Request, form: dict, sess: dict, db: Session):
     try:
         item = catalog.validate(_to_item(form))
         if form.get("categoria") not in catalog.CATEGORIES:
@@ -240,10 +246,14 @@ def editar_form(request: Request, sid: int, sess: dict = Depends(require_admin),
 
 @router.post("/servicios/{sid}")
 async def editar(request: Request, sid: int, sess: dict = Depends(require_admin), db: Session = Depends(get_db)):
+    form = await read_form(request, sess)
+    return await run_in_threadpool(_editar, request, sid, form, sess, db)
+
+
+def _editar(request: Request, sid: int, form: dict, sess: dict, db: Session):
     svc = db.get(Service, sid)
     if svc is None:
         raise HTTPException(404, "No encontrado")
-    form = await read_form(request, sess)
     form["slug"] = svc.slug  # el identificador no cambia: lo usan las URL públicas
     try:
         item = catalog.validate(_to_item(form))
@@ -276,7 +286,7 @@ async def borrar_correccion(request: Request, correction_id: int, sess: dict = D
                            db: Session = Depends(get_db)):
     await read_form(request, sess)
     if 0 < correction_id <= 2_147_483_647:
-        db.execute(delete(Correction).where(Correction.id == correction_id))
+        await run_in_threadpool(db.execute, delete(Correction).where(Correction.id == correction_id))
     return RedirectResponse("/admin/reportes#correcciones", status_code=303)
 
 
@@ -309,7 +319,7 @@ def ver_piloto_pagos(request: Request, hasta: str = "", comparar: str = "", _ses
 @router.post("/reportes/{rid}/borrar")
 async def borrar_texto(request: Request, rid: int, sess: dict = Depends(require_admin), db: Session = Depends(get_db)):
     await read_form(request, sess)
-    db.execute(update(Report).where(Report.id == rid).values(texto=None))  # el reporte sigue contando
+    await run_in_threadpool(db.execute, update(Report).where(Report.id == rid).values(texto=None))  # sigue contando
     return RedirectResponse("/admin/reportes", status_code=303)
 
 

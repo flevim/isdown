@@ -12,6 +12,7 @@ from datetime import timedelta
 from urllib.parse import urlsplit
 
 from fastapi import APIRouter, Depends, Request
+from starlette.concurrency import run_in_threadpool
 from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse, Response
 from pydantic import BaseModel, Field, ValidationError
 from sqlalchemy import func, select
@@ -110,7 +111,8 @@ class Evento(BaseModel):
 
 
 @router.post("/api/eventos", include_in_schema=False)
-async def eventos(request: Request, db: Session = Depends(get_db)):
+async def eventos(request: Request):
+    # Solo leer la petición es asíncrono; la base va al grupo de hilos (nunca bloquear el bucle).
     if not _mismo_sitio(request):
         return _error(403, "origen", "Origen no permitido.")
     ok, _, _ = limites.EVENTOS.permitir(limites.cliente(_ip(request)))
@@ -120,6 +122,15 @@ async def eventos(request: Request, db: Session = Depends(get_db)):
         ev = Evento.model_validate_json((await request.body())[:1024])
     except ValidationError:
         return _error(422, "invalido", "Evento no válido.")
+    return await run_in_threadpool(_guardar_evento, ev)
+
+
+def _guardar_evento(ev: Evento) -> Response:
+    with session_scope() as db:
+        return _guardar_evento_db(db, ev)
+
+
+def _guardar_evento_db(db: Session, ev: Evento) -> Response:
     activos = None
     if analitica.EVENTOS_NAVEGADOR.get(ev.evento) == "slug":
         activos = set(db.scalars(select(Service.slug).where(Service.active.is_(True))))
@@ -141,7 +152,7 @@ def hash_token(token: str) -> str:
 
 
 @router.post("/api/alertas/vinculo", include_in_schema=False)
-async def crear_vinculo(request: Request, db: Session = Depends(get_db)):
+async def crear_vinculo(request: Request):
     """Crea un enlace de un solo uso al bot. El chat lo identifica Telegram, nunca el navegador."""
     cfg = get_settings()
     bot = avisos.bot_username()
@@ -156,6 +167,15 @@ async def crear_vinculo(request: Request, db: Session = Depends(get_db)):
         data = Vinculo.model_validate_json((await request.body())[:4096])
     except ValidationError:
         return _error(422, "invalido", "Elige entre 1 y 30 servicios.")
+    return await run_in_threadpool(_crear_vinculo, data, bot)
+
+
+def _crear_vinculo(data: Vinculo, bot: str) -> JSONResponse:
+    with session_scope() as db:
+        return _crear_vinculo_db(db, data, bot)
+
+
+def _crear_vinculo_db(db: Session, data: Vinculo, bot: str) -> JSONResponse:
     slugs = _slugs(",".join(data.servicios), MAX_RADAR)
     ids = list(db.scalars(select(Service.id).where(Service.slug.in_(slugs), Service.active.is_(True))))
     if not ids:

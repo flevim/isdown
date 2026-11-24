@@ -17,6 +17,7 @@ from urllib.parse import urlencode, urlsplit
 from fastapi import Depends, FastAPI, Header, HTTPException, Request
 from fastapi.responses import HTMLResponse, JSONResponse, PlainTextResponse, RedirectResponse, Response
 from fastapi.staticfiles import StaticFiles
+from starlette.concurrency import run_in_threadpool
 from fastapi.templating import Jinja2Templates
 from pydantic import BaseModel, Field
 from sqlalchemy import func, select
@@ -517,8 +518,19 @@ def og_incidente(incident_id: int, db: Session = Depends(get_db)) -> Response:
 
 @app.get("/corregir", response_class=HTMLResponse)
 @app.post("/corregir", response_class=HTMLResponse, include_in_schema=False)
-async def corregir(request: Request, servicio: str = "", incidente: int | None = None,
-                   enviado: bool = False, db: Session = Depends(get_db)):
+async def corregir(request: Request, servicio: str = "", incidente: int | None = None, enviado: bool = False):
+    # Leer el formulario es asíncrono; todo lo de la base va al grupo de hilos (nunca bloquear el bucle).
+    form = await read_form(request) if request.method == "POST" else None
+    return await run_in_threadpool(_corregir, request, servicio, incidente, enviado, form)
+
+
+def _corregir(request: Request, servicio: str, incidente: int | None, enviado: bool, form: dict | None):
+    with session_scope() as db:
+        return _corregir_db(db, request, servicio, incidente, enviado, form)
+
+
+def _corregir_db(db: Session, request: Request, servicio: str, incidente: int | None, enviado: bool,
+                 form: dict | None):
     inc = None
     if incidente is not None:
         inc = db.get(Incident, incidente) if 0 < incidente <= 2_147_483_647 else None
@@ -528,9 +540,8 @@ async def corregir(request: Request, servicio: str = "", incidente: int | None =
     query = urlencode({"incidente": inc.id} if inc else {"servicio": svc.slug} if svc else {})
     url = "/corregir" + (f"?{query}" if query else "")
     ctx = {"svc": svc, "inc": inc, "url": url, "enviado": enviado, "noindex": True}
-    if request.method == "GET":
+    if form is None:
         return templates.TemplateResponse(request, "correction.html", ctx)
-    form = await read_form(request)
     if not form.get("sitio_web"):
         contenido = reportes.limpiar_texto(form.get("texto", ""), maximo=400)
         if not contenido:
@@ -743,8 +754,12 @@ def resultados(items: list[CheckIn], region: str = Depends(checker_region), db: 
 async def not_found(request: Request, exc):
     if request.url.path.startswith("/api/"):
         return JSONResponse({"detail": getattr(exc, "detail", "No encontrado")}, status_code=404)
+    ctx = await run_in_threadpool(_contexto_404, request.url.path)
+    return templates.TemplateResponse(request, "404.html", ctx, status_code=404)
+
+
+def _contexto_404(path: str) -> dict:
     ctx: dict = {"retirado": None, "parecidos": []}
-    path = request.url.path
     if path.startswith("/s/"):
         slug = path[3:].strip("/")[:80]
         try:
@@ -760,4 +775,4 @@ async def not_found(request: Request, exc):
                        "parecidos": [{"slug": x.slug, "name": x.name, "category": x.category} for x in parecidos]}
         except Exception:  # una página de error nunca debe fallar
             pass
-    return templates.TemplateResponse(request, "404.html", ctx, status_code=404)
+    return ctx
