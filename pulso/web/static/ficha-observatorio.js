@@ -83,3 +83,20 @@
   history.classList.add("historico--explorable");
   control.hidden = false;
 })();
+
+// «Me pasa a mí, reportar»: baja al formulario y deja el foco en la primera opción.
+(function () {
+  "use strict";
+  var ir = document.querySelector("[data-ir-reporte]");
+  var form = document.getElementById("report-form");
+  if (!ir || !form) return;
+  ir.addEventListener("click", function (ev) {
+    var primero = form.querySelector("button");
+    if (!primero) return;
+    ev.preventDefault();
+    var quieto = matchMedia("(prefers-reduced-motion: reduce)").matches;
+    form.closest("section").scrollIntoView({ behavior: quieto ? "auto" : "smooth", block: "center" });
+    primero.focus({ preventScroll: true });
+    history.replaceState(null, "", "#reportar");
+  });
+})();

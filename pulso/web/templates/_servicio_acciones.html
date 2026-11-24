@@ -1,6 +1,9 @@
+{# La acción principal cambia con el estado: si falla, lo primero es reportar; si funciona, seguirlo en Mi radar. #}
+{% set falla = state in ('caido', 'problemas', 'degradado') %}
 <div class="refresh acciones">
-  {% if bot_url %}<a class="btn btn--primary" href="{{ bot_url }}" rel="noopener">Seguir por Telegram</a>{% endif %}
-  <button type="button" class="btn {{ 'btn--primary' if not bot_url }}" data-fijar="{{ svc.slug }}" data-nombre="{{ svc.name }}" aria-pressed="false" hidden>Agregar a mi radar</button>
+  {% if falla %}<a class="btn btn--primary" href="#reportar" data-ir-reporte>Me pasa a mí, reportar</a>{% endif %}
+  {% if bot_url %}<a class="btn {{ 'btn--primary' if not falla }}" href="{{ bot_url }}" rel="noopener">Seguir por Telegram</a>{% endif %}
+  <button type="button" class="btn {{ 'btn--primary' if not bot_url and not falla }}" data-fijar="{{ svc.slug }}" data-nombre="{{ svc.name }}" aria-pressed="false" hidden>Agregar a mi radar</button>
   <button type="button" class="btn" data-compartir data-titulo="¿Está caído {{ svc.name }}?" hidden>Compartir</button>
   <span class="acciones__menores">
     <a class="btn btn--quiet" href="" data-actualizar>Actualizar</a>

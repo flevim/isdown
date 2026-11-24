@@ -144,3 +144,5 @@
   .registro__estado { align-items: flex-end; text-align: end; }
 }
 .corte__nota--inicio { inset-inline: calc(var(--pos) + var(--space-xs)) auto; }
+.ficha__volvio { color: var(--text-2); font-size: var(--text-lg); }
+.ficha__volvio time { color: var(--text); font-weight: 400; }

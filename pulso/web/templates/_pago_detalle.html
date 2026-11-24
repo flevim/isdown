@@ -27,7 +27,7 @@
     <div>
       <h3>Medición del sitio web</h3>
       {% if pago.sonda %}
-      <p class="meta">{{ pago.sonda.region }}, <time datetime="{{ pago.sonda.ts.isoformat() }}">{{ pago.sonda.ts|hora_cl }}</time> (Chile)</p>
+      <p class="meta">{{ pago.sonda.region|ubicacion }}, <time datetime="{{ pago.sonda.ts.isoformat() }}">{{ pago.sonda.ts|hora_cl }}</time> (Chile)</p>
       <p>{% if pago.sonda.kind == 'ok' %}La web respondió.{% elif pago.sonda.kind == 'bloqueado' %}El servidor respondió y filtró la sonda.{% else %}La última sonda tuvo un error al abrir la web.{% endif %}</p>
       {% else %}<p>Sin mediciones recientes de la web.</p>{% endif %}
       <p class="meta">La sonda verifica el acceso al sitio. El procesamiento de pagos se informa por separado.</p>

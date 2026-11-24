@@ -15,7 +15,7 @@
 <header class="ficha__cabecera">
 <p class="crumb"><a href="/servicios">Todos los servicios</a></p>
 <h1 class="headline">{{ titular }}</h1>
-{% if st and st.reasons and (state != 'desconocido' or st.state == state) %}<p class="lead">{{ st.reasons|join(' ') }}</p>{% endif %}
+{% if st and st.reasons and (state != 'desconocido' or st.state == state) %}<p class="lead">{{ st.reasons|join(' ')|publico }}</p>{% endif %}
 {% include "_servicio_acciones.html" %}
 </header>
 {% endif %}
@@ -32,14 +32,16 @@
     <div class="ficha__estado">
       {% if pago %}<h2 class="pago-etiqueta">Estado general del sitio</h2>{% endif %}
       <p class="ficha__veredicto">{{ state_text(state) }}</p>
-      {% if st and st.state == state and state != 'desconocido' %}
+      {% if volvio %}
+      <p class="ficha__volvio">Volvió <time datetime="{{ volvio.ts|iso }}" data-hace>{{ volvio.hace }}</time>.{% if not volvio.duracion.startswith('Sin') %} Estuvo {{ LABELS[volvio.peor]|lower }} {{ volvio.duracion|lower }}.{% endif %} <a href="/incidentes/{{ volvio.incidente }}">Ver lo que pasó</a></p>
+      {% elif st and st.state == state and state != 'desconocido' %}
       <p class="ficha__cronometro" data-desde="{{ st.since|iso }}">{{ 'Lleva' if state in ('caido', 'problemas', 'degradado', 'mantenimiento') else 'Funciona hace' }} <time class="figure" datetime="{{ st.since|iso }}" data-transcurrido>{{ st.since|hace|replace('hace ', '') }}</time><span class="since"> desde las {{ st.since|hora_cl }} (Chile)</span></p>
       {% endif %}
     </div>
     <dl class="plate-stats">
       <div><dt>Disponibilidad 24 h</dt><dd>{% if uptime is not none %}{{ '%.2f'|format(uptime)|replace('.', ',') }}<span class="u"> %</span>{% else %}Sin dato{% endif %}</dd></div>
       <div><dt>Respuesta</dt><dd>{% if latencia %}{{ latencia }}<span class="u"> ms</span>{% else %}Sin dato{% endif %}</dd></div>
-      <div><dt>Última revisión</dt><dd>{% if ultima %}{{ ultima|hace|replace('hace menos de 1 min', 'recién') }}{% else %}Sin dato{% endif %}</dd></div>
+      <div><dt>Última revisión</dt><dd>{% if ultima %}<time datetime="{{ ultima|iso }}" data-hace>{{ ultima|hace }}</time>{% else %}Sin dato{% endif %}</dd></div>
     </dl>
     {# Corte de 24 h: una columna de puntos por media hora. La guía marca dónde empezó la falla actual. #}
     {% set corte = namespace(inicio=none) %}
@@ -64,11 +66,11 @@
     <div class="ficha__ubicaciones">
     <p class="meta" id="ultimas-ubicaciones">{{ 'Última observación por ubicación' if state == 'desconocido' or not evidence.probes else 'Estado por ubicación' }}</p>
     <ul class="plate-regions" aria-labelledby="ultimas-ubicaciones">
-      {% for reg, info in st.regions.items() %}<li><span>{{ reg }}</span><span class="ficha__ubicacion">{{ state_text(info.estado) }}{% if info.latencia_ms %}<span class="figure">{{ info.latencia_ms }} ms</span>{% endif %}</span></li>{% endfor %}
+      {% for reg, info in st.regions.items() %}<li><span>{{ reg|ubicacion }}</span><span class="ficha__ubicacion">{{ state_text(info.estado) }}{% if info.latencia_ms %}<span class="figure">{{ info.latencia_ms }} ms</span>{% endif %}</span></li>{% endfor %}
     </ul>
     </div>
     {% endif %}
-    {% if st %}<p class="since">Estado calculado {{ st.updated_at|hace }}.</p>{% endif %}
+    {% if st %}<p class="since">Estado calculado <time datetime="{{ st.updated_at|iso }}" data-hace>{{ st.updated_at|hace }}</time>.</p>{% endif %}
   </section>
 
   <section class="answer__report" aria-labelledby="reportar">
@@ -151,7 +153,7 @@
   <table>
     <thead><tr><th scope="col">Ubicación</th><th scope="col">Detalle</th><th scope="col" class="num">Respuesta</th><th scope="col" class="state">Estado</th></tr></thead>
     <tbody>{% for reg, info in st.regions.items() %}
-      <tr><td><strong>{{ reg }}</strong></td><td>{{ info.detalle }}</td><td class="num">{% if info.latencia_ms %}{{ info.latencia_ms }} ms{% endif %}</td><td class="state">{{ state_text(info.estado) }}</td></tr>
+      <tr><td><strong>{{ reg|ubicacion }}</strong></td><td>{{ info.detalle }}</td><td class="num">{% if info.latencia_ms %}{{ info.latencia_ms }} ms{% endif %}</td><td class="state">{{ state_text(info.estado) }}</td></tr>
     {% endfor %}</tbody>
   </table>
   </div>

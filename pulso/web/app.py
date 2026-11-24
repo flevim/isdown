@@ -121,8 +121,74 @@ def _lista(nombres: list[str], maximo: int = 3) -> str:
     return nombres[0] if len(nombres) == 1 else ", ".join(nombres[:-1]) + " y " + nombres[-1]
 
 
+def _desde(since) -> str:
+    """« desde hace 12 min», o « (recién detectado)» cuando aún no pasa un minuto."""
+    if not since:
+        return ""
+    hace = _ago(since)
+    return " (recién detectado)" if hace == "hace menos de 1 min" else f" desde {hace}"
+
+
+import re as _re  # noqa: E402
+_REGIONES_CACHE: dict = {"t": None, "nombres": set()}
+
+
+def ubicacion_publica(region: str) -> str:
+    """Nombre para el público de una sonda, en minúscula para ir dentro de una frase:
+    «centro de datos de Santiago», «red residencial de Santiago», «red de Cloudflare»."""
+    if not region:
+        return ""
+    clave = f"{region} {sondas.red(region)}".lower()
+    if "cloudflare" in clave:
+        return "red de Cloudflare"
+    tipo = "red residencial" if any(k in clave for k in ("hogar", "casa", "home")) else "centro de datos"
+    ciudad = region.split("-")[0].replace("_", " ").title()
+    return f"{tipo} de {ciudad}"
+
+
+def ubicacion_titulo(region: str) -> str:
+    texto = ubicacion_publica(region)
+    return texto[:1].upper() + texto[1:]
+
+
+def _regiones_conocidas() -> set[str]:
+    ahora = utcnow()
+    if _REGIONES_CACHE["t"] is None or (ahora - _REGIONES_CACHE["t"]).total_seconds() > 60:
+        cfg = get_settings()
+        nombres = set(cfg.alert_probe_networks) | set(cfg.probe_legacy_regions) | set(cfg.probe_secrets)
+        try:
+            with session_scope() as s_:
+                nombres |= set(s_.scalars(select(Region.name)))
+        except Exception:  # noqa: BLE001 — sin base, se usan solo los nombres configurados
+            pass
+        _REGIONES_CACHE.update(t=ahora, nombres={n for n in nombres if n})
+    return _REGIONES_CACHE["nombres"]
+
+
+def texto_publico(texto: str) -> str:
+    """Reemplaza nombres internos de sondas dentro de un texto del motor por su nombre público."""
+    if not texto:
+        return texto or ""
+    nombres = sorted(_regiones_conocidas(), key=len, reverse=True)
+    if not nombres:
+        return texto
+    patron = _re.compile(r"(?<![\w-])(" + "|".join(_re.escape(n) for n in nombres) + r")(?![\w-])")
+    return patron.sub(lambda m: ubicacion_publica(m.group(1)), texto)
+
+
+def volvio(inc: Incident | None, state: str, now: datetime, horas: int = 6) -> dict | None:
+    """Si el servicio ya responde y se recuperó hace poco: cuándo volvió y cuánto duró la falla."""
+    if state != "operativo" or inc is None:
+        return None
+    vuelta = tiempos.recuperacion(inc)
+    if vuelta is None or now - vuelta > timedelta(hours=horas) or vuelta > now:
+        return None
+    return {"ts": vuelta, "hace": _ago(vuelta), "duracion": tiempos.duracion(inc), "peor": inc.peak_state,
+            "incidente": inc.id, "reciente": now - vuelta <= timedelta(hours=2)}
+
+
 def titular_servicio(nombre: str, state: str, since) -> str:
-    desde = f" desde {_ago(since)}" if since else ""
+    desde = _desde(since)
     return {"operativo": f"{nombre} funciona con normalidad",
             "degradado": f"{nombre} está más lento de lo normal",
             "problemas": f"{nombre} tiene problemas{desde}",
@@ -147,7 +213,7 @@ def titular_portada(fallando: list[dict], counts: dict, total: int) -> tuple[str
     nombres = [f["svc"].name for f in grupo]
     primero = grupo[0]
     if len(grupo) == 1:
-        titular = f"{nombres[0]} {verbo1} desde {_ago(primero['st'].since)}"
+        titular = f"{nombres[0]} {verbo1}{_desde(primero['st'].since)}"
     elif len(grupo) <= 3:
         titular = f"{_lista(nombres)} {verboN}"
     else:
@@ -171,7 +237,7 @@ def _slug_id(text: str) -> str:
     return "cat-" + "-".join(buscar.normalizar(text).split())
 
 
-templates.env.filters.update(fecha=_fmt, hace=_ago, slug_id=_slug_id, hora_cl=_hora_cl,
+templates.env.filters.update(fecha=_fmt, hace=_ago, slug_id=_slug_id, hora_cl=_hora_cl, ubicacion=ubicacion_titulo, publico=texto_publico,
                              iso=lambda dt: aware(dt).isoformat() if dt else "")
 
 
@@ -337,6 +403,14 @@ def inicio(request: Request, q: str = "", pais: str = "", db: Session = Depends(
     top_reportados = [(by_id[sid][0], by_id[sid][1], n) for sid, n in
                       sorted(rep_counts.items(), key=lambda kv: -kv[1]) if sid in by_id][:5]
     titular, bajada = titular_portada(fallando, counts, len(rows))
+    recuperados = []
+    for inc in db.scalars(select(Incident).where(Incident.started_at >= now - timedelta(hours=26))
+                          .order_by(Incident.started_at.desc()).limit(60)):
+        par = by_id.get(inc.service_id)
+        v = volvio(inc, _state(par[1]), now, horas=2) if par else None
+        if v and all(r["svc"].id != inc.service_id for r in recuperados):
+            recuperados.append({"svc": par[0], **v})
+    recuperados = sorted(recuperados, key=lambda r: r["ts"], reverse=True)[:6]
     fichas = _fichas_pagos(db, now)
     pagos_afectados = sorted((f for f in fichas if f["tono"] in {"problemas", "mantenimiento"}),
                              key=lambda f: f["tono"] != "problemas")
@@ -351,6 +425,7 @@ def inicio(request: Request, q: str = "", pais: str = "", db: Session = Depends(
         "titular": titular, "bajada": bajada, "hora": utcnow().astimezone(CHILE).strftime("%H:%M"),
         "fallando": fallando[:8], "mas_fallando": max(0, len(fallando) - 8), "counts": counts, "lentos": lentos, "cats": cats,
         "top_reportados": top_reportados, "mapa": _mapa_chile(db, now), "regions": _regions_alive(db), "total": len(rows),
+        "recuperados": recuperados,
         "red": red_portada(db, rows, _state, [f["svc"].slug for f in fallando])})
 
 
@@ -445,7 +520,9 @@ def servicio(request: Request, slug: str, db: Session = Depends(get_db)):
     resp = templates.TemplateResponse(request, "service.html", {
         "pago": pago, "reporte_etiqueta": reportes.etiqueta,
         "cobertura": noticias.vigentes(db, now).get(slug, []) if slug in noticias.SERVICIOS else [],
-        "titular": titular_servicio(svc.name, measured_state, st.since if st else None),
+        "titular": (f"{svc.name} volvió a funcionar" if (vuelta := volvio(incidents[0] if incidents else None, measured_state, now))
+                    and vuelta["reciente"] else titular_servicio(svc.name, measured_state, st.since if st else None)),
+        "volvio": vuelta,
         "evidence": evidence, "bot_url": f"https://t.me/{bot}?start=follow_{svc.id}" if bot else "",
         "hora": now.astimezone(CHILE).strftime("%H:%M"),
         "barra": barra, "latencia": latencia, "ultima": ultima,

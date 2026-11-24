@@ -4,13 +4,13 @@
 {% block title %}Incidente de {{ nombre }} | isdown{% endblock %}
 {% block og_title %}Incidente de {{ nombre }}{% endblock %}
 {% block og_image %}{{ PUBLIC_URL }}/og/incidentes/{{ inc.id }}.png{% if inc.ended_at %}?c={{ inc.ended_at.timestamp()|int }}{% endif %}{% endblock %}
-{% block description %}{{ inc.summary or 'Evidencia, duración y actualizaciones del incidente.' }}{% endblock %}
+{% block description %}{{ (inc.summary|publico) or 'Evidencia, duración y actualizaciones del incidente.' }}{% endblock %}
 {% block content %}
 <article class="ficha ficha-incidente">
 <header class="ficha__cabecera ficha-incidente__cabecera">
   <nav class="ficha__ruta" aria-label="Ubicación de esta página"><a href="/incidentes">Incidentes</a><a href="/s/{{ svc.slug }}">{{ nombre }}</a></nav>
   <h1 class="headline">Incidente de {{ nombre }}</h1>
-  {% if inc.summary %}<p class="lead">{{ inc.summary }}</p>{% endif %}
+  {% if inc.summary %}<p class="lead">{{ inc.summary|publico }}</p>{% endif %}
   {% if source %}<p class="meta">Alcance de pagos. <a href="{{ source.url }}" rel="noopener">Fuente oficial de {{ source.fuente }}</a></p>
   {% elif inc.alert_source == 'oficial' and official_url(svc.statuspage) %}<p class="meta"><a href="{{ official_url(svc.statuspage) }}" rel="noopener">Fuente oficial del servicio</a></p>{% endif %}
   <div class="refresh">

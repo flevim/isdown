@@ -238,7 +238,7 @@ def evaluate_service(svc_id: int, regions_alive: list[str], checks: dict[str, li
     if spike:
         state = max(state, "problemas", key=RANK.get)
         ev.reasons.append(f"{reports} personas reportaron problemas en los últimos {cfg.report_window_minutes} min "
-                          f"(lo normal es {report_base:.1f}).")
+                          f"(lo normal es {report_base:.1f}).".replace(".", ",", 1))
         if top_place and top_place[2] >= cfg.report_min_spike and top_place[1] / top_place[2] >= 0.6:
             ev.reasons.append(f"La mayoría de los reportes ({top_place[1]} de {top_place[2]}) vienen de {top_place[0]}: "
                               "podría ser un problema local.")

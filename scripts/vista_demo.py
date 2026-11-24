@@ -106,6 +106,15 @@ def main() -> None:
         for _ in range(3):  # el motor usa el mismo flujo de evaluación de producción
             resultado = status.run(s, now)
         s.add(SchedulerRun(name="estado", last_run_at=now, last_result=resultado))
+    if ESCENARIO == "incidente":  # un servicio que ya volvió: así se ve el estado «Volvió»
+        with session_scope() as s:
+            svc = s.scalar(select(Service).where(Service.slug == "instagram"))
+            if svc is not None:
+                inicio, vuelta = now - timedelta(minutes=54), now - timedelta(minutes=9)
+                s.add(Incident(service_id=svc.id, started_at=inicio, recovered_at=vuelta, ended_at=now - timedelta(minutes=2),
+                               peak_state="caido", summary="Instagram: caído. No respondía desde santiago-vultr ni santiago-hogar (demostración).",
+                               timeline=[{"ts": inicio.isoformat(), "estado": "caido", "texto": "No responde desde santiago-vultr y santiago-hogar."},
+                                         {"ts": vuelta.isoformat(), "estado": "operativo", "tipo": "recupera", "texto": "Volvió a responder."}]))
 
 
 def _pagos(s, now) -> None:

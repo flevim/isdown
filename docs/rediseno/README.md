@@ -14,6 +14,22 @@
 
 **Estado:** implementado y verificado en local. **No desplegado.** Producción sigue con `main`.
 
+## Tercera vuelta: experiencia (24-11-2026)
+
+1. **Acción principal según el estado.** Si el servicio está caído, con problemas o lento, el botón principal es «Me pasa a mí, reportar»: baja al formulario y deja el foco en la primera opción. Si funciona, el botón principal vuelve a ser «Agregar a mi radar».
+2. **Estado «Volvió».**
+   - En la ficha: «X volvió a funcionar» y «Volvió hace 9 min. Estuvo caído 45 min.», con enlace al incidente.
+   - En la portada: «Volvieron hace poco», con lo recuperado en las últimas 2 horas.
+   - Usa la hora de recuperación del incidente (`incidentes.recuperacion`).
+3. **Nombres públicos de las sondas.** «santiago», «santiago-hogar» y «cloudflare» se muestran como «centro de datos de Santiago», «red residencial de Santiago» y «red de Cloudflare». Lo resuelven los filtros `ubicacion` y `publico` (`pulso/web/app.py`) a partir de la red asignada a cada sonda. La API no cambia.
+4. **Redacción.**
+   - «lo normal es 0,0», con coma decimal.
+   - «X está caído (recién detectado)» en vez de «desde hace menos de 1 min».
+5. **Tiempos que avanzan solos.** Los `<time data-hace>` se actualizan cada 30 s sin recargar.
+6. **Portada móvil más corta.** Bajo 52rem, el directorio completo se reemplaza por «Ver los 407 servicios, con filtros»; la página pasa de unos 10.500 px a unos 4.400 px.
+
+Pruebas nuevas en `tests/test_ux.py`.
+
 ## Direcciones exploradas
 
 | Dirección | Qué aporta | Qué se descartó |

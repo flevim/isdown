@@ -18,7 +18,7 @@
       </div>
       <div class="registro__hecho">
         <h2><a href="/s/{{ i.service.slug }}">{{ i.service.name }}</a>{% if i.scope == 'pagos' %} <span class="meta">Pagos</span>{% endif %}</h2>
-        {% if i.summary %}<p class="meta">{{ i.summary }}</p>{% endif %}
+        {% if i.summary %}<p class="meta">{{ i.summary|publico }}</p>{% endif %}
         {% if i.timeline and i.timeline|length > 1 %}
         <details class="registro__notas"><summary>Línea de tiempo</summary>{{ timeline(i) }}</details>
         {% endif %}

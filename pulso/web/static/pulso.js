@@ -480,3 +480,26 @@
     });
   }
 })();
+
+// Tiempos relativos que avanzan solos («hace 3 min» → «hace 4 min»), con la misma regla que el servidor.
+(function () {
+  "use strict";
+  function hace(iso) {
+    var t = Date.parse(iso);
+    if (!Number.isFinite(t)) return null;
+    var m = Math.floor((Date.now() - t) / 60000);
+    if (m < 1) return "hace menos de 1 min";
+    if (m < 60) return "hace " + m + " min";
+    var h = Math.floor(m / 60);
+    return h < 48 ? "hace " + h + " h" : "hace " + Math.floor(h / 24) + " días";
+  }
+  function avanzar() {
+    if (document.hidden) return;
+    document.querySelectorAll("time[data-hace]").forEach(function (el) {
+      var texto = hace(el.getAttribute("datetime"));
+      if (texto && el.textContent !== texto) el.textContent = texto;
+    });
+  }
+  setInterval(avanzar, 30000);
+  document.addEventListener("visibilitychange", avanzar);
+})();

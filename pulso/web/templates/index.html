@@ -114,11 +114,11 @@
     {% for f in fallando %}
     {% set state = f.st.state %}
     <li class="feed__item row-{{ state }}" data-slug="{{ f.svc.slug }}">
-      <div class="feed__estado">{{ state_text(state) }}<span class="meta">desde {{ f.st.since|hace }}</span></div>
+      <div class="feed__estado">{{ state_text(state) }}<span class="meta">desde <time datetime="{{ f.st.since|iso }}" data-hace>{{ f.st.since|hace }}</time></span></div>
       <h3 class="feed__nombre"><a href="/s/{{ f.svc.slug }}">{{ f.svc.name }}</a></h3>
       <div class="feed__evidencia">
         {% if f.st.cause_provider %}<p class="fuente fuente--medicion">Posible causa: {{ provider_name(f.st.cause_provider) }}.</p>
-        {% elif f.st.reasons %}<p class="fuente fuente--medicion">{{ f.st.reasons[0] }}</p>{% endif %}
+        {% elif f.st.reasons %}<p class="fuente fuente--medicion">{{ f.st.reasons[0]|publico }}</p>{% endif %}
         {% if f.reportes %}<p class="fuente fuente--reportes">{{ f.reportes }} reporte{{ 's' if f.reportes != 1 }} en la última hora{% if f.mayoria %}; la mayoría dice «{{ f.mayoria }}»{% endif %}.</p>{% endif %}
         {% if f.dependen %}<p class="meta"><a href="/s/{{ f.svc.slug }}#h-dependen">Efecto dominó: {{ f.dependen }} servicios dependen de él{% if f.dependen_mal %}, {{ f.dependen_mal }} con problemas{% endif %}</a></p>{% endif %}
       </div>
@@ -126,9 +126,25 @@
     {% endfor %}
   </ol>
   {% if lentos %}<p class="meta slow-line">Además, más lentos de lo normal: {% for x in lentos[:8] %}<a href="/s/{{ x.slug }}">{{ x.name }}</a>{{ ', ' if not loop.last }}{% endfor %}{% if lentos|length > 8 %} y {{ lentos|length - 8 }} más{% endif %}.</p>{% endif %}
+  {% if recuperados %}
+  <div class="volvieron">
+    <h3 class="volvieron__titulo">Volvieron hace poco</h3>
+    <ul class="volvieron__lista">
+      {% for r in recuperados %}<li class="row-operativo" data-slug="{{ r.svc.slug }}"><a href="/s/{{ r.svc.slug }}">{{ r.svc.name }}</a><span class="meta">volvió <time datetime="{{ r.ts|iso }}" data-hace>{{ r.hace }}</time>{% if not r.duracion.startswith('Sin') %}, estuvo {{ LABELS[r.peor]|lower }} {{ r.duracion|lower }}{% endif %}</span></li>{% endfor %}
+    </ul>
+  </div>
+  {% endif %}
   {% if mas_fallando %}<p class="meta"><a href="/incidentes">Y {{ mas_fallando }} más en incidentes</a></p>{% endif %}
   {% else %}
   <p class="plate plate--calm">No detectamos problemas importantes en este momento.</p>
+  {% if recuperados %}
+  <div class="volvieron">
+    <h3 class="volvieron__titulo">Volvieron hace poco</h3>
+    <ul class="volvieron__lista">
+      {% for r in recuperados %}<li class="row-operativo" data-slug="{{ r.svc.slug }}"><a href="/s/{{ r.svc.slug }}">{{ r.svc.name }}</a><span class="meta">volvió <time datetime="{{ r.ts|iso }}" data-hace>{{ r.hace }}</time>{% if not r.duracion.startswith('Sin') %}, estuvo {{ LABELS[r.peor]|lower }} {{ r.duracion|lower }}{% endif %}</span></li>{% endfor %}
+    </ul>
+  </div>
+  {% endif %}
   {% if lentos %}<p class="meta slow-line">Más lentos de lo normal: {% for x in lentos[:8] %}<a href="/s/{{ x.slug }}">{{ x.name }}</a>{{ ', ' if not loop.last }}{% endfor %}{% if lentos|length > 8 %} y {{ lentos|length - 8 }} más{% endif %}.</p>{% endif %}
   {% endif %}
 </section>
@@ -179,7 +195,10 @@
 
 <section class="all" id="directorio" aria-labelledby="h-todos">
   <h2 id="h-todos" class="label">Todos los servicios (<span data-directorio-total aria-live="polite">{{ total }}</span>)</h2>
+  <p class="all__movil"><a class="btn" href="/servicios">Ver los {{ total }} servicios, con filtros</a></p>
+  <div class="all__completo">
   {% set filtro_directorio = true %}
   {% include "_board.html" %}
+  </div>
 </section>
 {% endblock %}

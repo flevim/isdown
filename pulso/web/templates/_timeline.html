@@ -1,7 +1,7 @@
 {% macro timeline(inc) -%}
 <ol class="timeline">
   {% for e in inc.timeline or [] %}
-  <li class="timeline__item timeline__item--{{ e.estado }}"><time datetime="{{ e.ts }}">{{ e.ts|hora_cl }}</time><span>{{ e.texto }}</span></li>
+  <li class="timeline__item timeline__item--{{ e.estado }}"><time datetime="{{ e.ts }}">{{ e.ts|hora_cl }}</time><span>{{ e.texto|publico }}</span></li>
   {% endfor %}
   {% if not inc.ended_at %}<li class="timeline__item timeline__item--abierto"><span class="timeline__ahora">Ahora</span><span>Seguimos observando.</span></li>{% endif %}
 </ol>
