@@ -1,3 +1,14 @@
+{# El estado siempre lleva su palabra; la forma (círculo, triángulo, cruz, anillo) lo repite sin depender del color. #}
+{% macro glifo(state) -%}
+{%- set forma = {'operativo': 'up', 'mantenimiento': 'maint', 'degradado': 'warn', 'problemas': 'warn', 'caido': 'down'}.get(state, 'none') -%}
+<svg class="glifo glifo--{{ forma }}" viewBox="0 0 12 12" aria-hidden="true" focusable="false">
+{%- if forma == 'up' %}<circle cx="6" cy="6" r="4.5"/>
+{%- elif forma == 'warn' %}<path d="M6 1.2 11 10.5H1z"/>
+{%- elif forma == 'down' %}<path d="M2.2 2.2l7.6 7.6m0-7.6-7.6 7.6"/>
+{%- elif forma == 'maint' %}<rect x="1.8" y="1.8" width="8.4" height="8.4"/>
+{%- else %}<circle cx="6" cy="6" r="4"/>{% endif -%}
+</svg>
+{%- endmacro %}
 {% macro state_text(state) -%}
 <span class="st st-{{ state }}" data-state>{{ LABELS[state] }}</span>
 {%- endmacro %}

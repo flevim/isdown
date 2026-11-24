@@ -1,14 +1,15 @@
 """Sitio, API pública, reportes y API interna de las sondas."""
 import hmac
 import json
+from datetime import timedelta
 
 import pytest
 from fastapi.testclient import TestClient
 
 from pulso import catalog
 from pulso.checker import Blocked, _classify_status, detect_cdn, is_public_ip, resolve_public
-from pulso.db import session_scope
-from pulso.models import Check, Dependency, Region, Report, Service
+from pulso.db import session_scope, utcnow
+from pulso.models import Check, Dependency, Region, Report, Service, ServiceState
 from pulso.sources import official
 from pulso.web.app import app
 
@@ -287,6 +288,22 @@ def test_portada_ahora_y_lista_en_servicios(client):
 def test_busqueda_antigua_redirige_a_servicios(client):
     r = client.get("/?q=github", follow_redirects=False)
     assert r.status_code == 307 and r.headers["location"] == "/servicios?q=github"
+
+
+def test_directorio_combina_busqueda_y_estado_vigente(client):
+    with session_scope() as db:
+        for slug, momento in (("github", utcnow()), ("whatsapp", utcnow() - timedelta(days=1))):
+            servicio = db.query(Service).filter_by(slug=slug).one()
+            db.add(ServiceState(service_id=servicio.id, state="caido", updated_at=momento))
+
+    caidos = client.get("/servicios", params={"estado": "caido"}).text
+    assert 'data-slug="github"' in caidos and 'data-slug="whatsapp"' not in caidos
+    assert 'value="caido" selected' in caidos
+
+    coincidencia = client.get("/servicios", params={"q": "github", "estado": "caido"}).text
+    assert 'data-slug="github"' in coincidencia and 'value="github"' in coincidencia
+    sin_datos = client.get("/servicios", params={"q": "whatsapp", "estado": "desconocido"}).text
+    assert 'row-desconocido" data-slug="whatsapp"' in sin_datos
 
 
 def test_servicio_con_fijar_compartir_y_solo_a_mi(client):

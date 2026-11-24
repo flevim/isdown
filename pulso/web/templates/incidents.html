@@ -3,17 +3,34 @@
 {% from "_timeline.html" import timeline %}
 {% block title %}Incidentes recientes | isdown{% endblock %}
 {% block content %}
-<h1>Incidentes recientes</h1>
-<section class="board">
+<div class="ficha">
+<header class="ficha__cabecera">
+  <h1 class="headline" id="h-registro">Incidentes recientes</h1>
+</header>
+<section class="registro" aria-labelledby="h-registro">
 {% if incidents %}
-<div class="table-wrap"><table>
-  <thead><tr><th scope="col">Servicio</th><th scope="col">Inicio (Chile)</th><th scope="col">Duración observada</th><th scope="col">Resumen</th><th scope="col" class="state">Peor estado</th></tr></thead>
-  <tbody>{% for i in incidents %}
-    <tr class="row-{{ i.peak_state }}"><td><a href="/s/{{ i.service.slug }}">{{ i.service.name }}</a>{% if i.scope == 'pagos' %} · Pagos{% endif %}</td><td>{{ i.started_at|hora_cl }}</td>
-      <td>{% if i.ended_at %}{{ duracion_incidente(i) }}{% elif recuperacion_incidente(i) %}<strong>Verificando recuperación</strong>{% else %}<strong>Seguimiento en curso</strong>{% endif %}</td>
-      <td class="meta">{% if i.timeline and i.timeline|length > 1 %}<details><summary>{{ i.summary }}</summary>{{ timeline(i) }}</details>{% else %}{{ i.summary }}{% endif %}<a href="/incidentes/{{ i.id }}">Ver y compartir</a></td><td class="state">{{ state_text(i.peak_state) }}</td></tr>
-  {% endfor %}</tbody>
-</table></div>
+  <ol class="registro__lista">
+  {% for i in incidents %}
+    <li class="registro__fila row-{{ i.peak_state }}">
+      <div class="registro__inicio">
+        <time datetime="{{ i.started_at.isoformat() }}">{{ i.started_at|hora_cl }}</time>
+        <span class="meta">Inicio (Chile)</span>
+      </div>
+      <div class="registro__hecho">
+        <h2><a href="/s/{{ i.service.slug }}">{{ i.service.name }}</a>{% if i.scope == 'pagos' %} <span class="meta">Pagos</span>{% endif %}</h2>
+        {% if i.summary %}<p class="meta">{{ i.summary }}</p>{% endif %}
+        {% if i.timeline and i.timeline|length > 1 %}
+        <details class="registro__notas"><summary>Línea de tiempo</summary>{{ timeline(i) }}</details>
+        {% endif %}
+      </div>
+      <div class="registro__estado">
+        {{ state_text(i.peak_state) }}
+        <p class="meta">{% if i.ended_at %}<span class="visually-hidden">Duración observada: </span>{{ duracion_incidente(i) }}{% elif recuperacion_incidente(i) %}Verificando recuperación{% else %}Seguimiento en curso{% endif %}</p>
+        <a href="/incidentes/{{ i.id }}">Ver y compartir</a>
+      </div>
+    </li>
+  {% endfor %}
+  </ol>
 {% else %}<p class="plate plate--calm">Sin incidentes registrados.</p>{% endif %}
 </section>
 
@@ -31,4 +48,5 @@
   <p class="meta">Datos de terceros, mostrados con su fuente. Detectan caídas de redes completas, no de un sitio en particular.</p>
 </section>
 {% endif %}
+</div>
 {% endblock %}

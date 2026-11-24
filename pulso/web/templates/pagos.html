@@ -1,36 +1,80 @@
 {% extends "base.html" %}
+{% from "_pago_aviso.html" import funciones_pago, fuente_pago %}
 {% block title %}Estado de pagos en Chile · Webpay, Mercado Pago y Khipu | isdown{% endblock %}
 {% block description %}Avisos oficiales sobre pagos online en Chile. Consulta qué función de Webpay Plus, Mercado Pago Chile o Khipu está afectada y cuándo se actualizó la fuente.{% endblock %}
 {% block og_title %}Estado de pagos en Chile | isdown{% endblock %}
 {% block content %}
-<header class="pago-cabecera">
-  <h1 class="headline">Estado de pagos en Chile</h1>
-  <p class="lead">Revisa si hay un problema conocido en tu pasarela y en qué parte del pago ocurre.</p>
+<header class="pago-cabecera pago-cabecera--flujo">
+  <div>
+    <h1 class="headline">Estado de pagos en Chile</h1>
+    <p class="lead">Consulta los problemas informados por cada pasarela y en qué parte del pago pueden afectar.</p>
+  </div>
   <a href="/pagos/chile" class="btn btn--quiet" data-actualizar>Actualizar estados</a>
 </header>
 
-<div class="pago-grid">
-  {% for ficha in fichas %}
-  <article class="pago-tarjeta pago-tarjeta--{{ ficha.tono }}">
+{% set pasos = [
+  ('Cliente', 'Sin medición', 'M10 10a3 3 0 1 0 0-6 3 3 0 0 0 0 6ZM3 17c.6-3 3-4 7-4s6.4 1 7 4', 'La persona inicia el pago. La conexión y el dispositivo del cliente quedan fuera de esta cobertura.'),
+  ('Comercio', 'Sin medición', 'M4 10v7h12v-7M2 9l2-5h12l2 5H2M8 17v-4h4v4', 'El comercio prepara el pedido y solicita el cobro. Aquí no se miden tiendas ni pedidos individuales.'),
+  ('Pasarela', 'Fuentes oficiales' if fichas else 'Sin fuentes disponibles', 'M3 5h14v10H3zM3 8h14M6 12h3', 'La pasarela inicia o confirma el pago. Consulta en cada ficha las funciones y el alcance que publica el proveedor.'),
+  ('Banco o procesador', 'Cobertura según aviso', 'M2 7l8-4 8 4M3 8h14M5 9v6m5-6v6m5-6v6M2 17h16', 'Los avisos de una pasarela pueden mencionar un banco o procesador. Esa referencia describe el alcance informado por la pasarela.')
+] %}
+<section class="pago-recorrido" aria-labelledby="pago-flujo-titulo">
+  <header class="pago-recorrido__cabecera">
     <div>
-      <h2><a href="/s/{{ ficha.slug }}">{{ ficha.nombre }}</a></h2>
+      <h2 id="pago-flujo-titulo">¿Dónde puede fallar un pago?</h2>
+      <p class="meta">Recorrido conceptual. Abre una etapa para ver qué información hay disponible.</p>
+    </div>
+    {% if fichas %}<a href="#pasarelas-pago">Ver estado por pasarela</a>{% endif %}
+  </header>
+  <ol class="pago-flujo" role="list">
+    {% for nombre, alcance, dibujo, descripcion in pasos %}
+    <li class="pago-flujo__paso{% if loop.index == 3 %} pago-flujo__paso--cubierto{% endif %}">
+      <details name="recorrido-de-pago">
+        <summary>
+          <svg class="pago-flujo__icono" viewBox="0 0 20 20" fill="none" aria-hidden="true" focusable="false"><path d="{{ dibujo }}"/></svg>
+          <span><strong>{{ nombre }}</strong><small>{{ alcance }}</small></span>
+        </summary>
+        <div class="pago-flujo__detalle">
+          <p>{{ descripcion }}</p>
+        </div>
+      </details>
+    </li>
+    {% endfor %}
+  </ol>
+</section>
+
+<section class="pago-directorio" aria-labelledby="pasarelas-pago">
+  <h2 id="pasarelas-pago">Pasarelas monitoreadas</h2>
+  {% for ficha in fichas %}
+  <article class="pago-proveedor">
+    <div class="pago-proveedor__lectura">
+      <h3><a href="/s/{{ ficha.slug }}">{{ ficha.nombre }}</a></h3>
       <p class="pago-veredicto pago-veredicto--{{ ficha.tono }}">{{ ficha.titular }}</p>
       {% if ficha.aviso_principal %}<p class="meta">Alcance: {{ ficha.aviso_principal.alcance }}</p>{% endif %}
+      {{ fuente_pago(ficha) }}
+      <a class="pago-ver" href="/s/{{ ficha.slug }}">Ver evidencia y reportes</a>
     </div>
-    {% if ficha.alertas %}
-    <ul class="pago-alertas">
-      {% for aviso in ficha.alertas %}
-      <li><a href="/s/{{ ficha.slug }}#aviso-{{ aviso.id }}">{{ aviso.titulo }}</a><span class="meta">{{ aviso.funciones|join(' · ') }}{% if aviso.actualizado %} · {{ aviso.actualizado|hora_cl }}{% endif %}</span></li>
-      {% endfor %}
-    </ul>
-    {% endif %}
-    {% if ficha.sin_novedades %}<p class="meta"><a href="/s/{{ ficha.slug }}#avisos-sin-novedades">Avisos abiertos sin novedades ({{ ficha.sin_novedades|length }})</a></p>{% endif %}
-    <p class="meta"><a href="{{ ficha.url }}" rel="noopener">Fuente oficial de {{ ficha.fuente }}</a>{% if ficha.consultada %} · Leída {{ ficha.consultada|hora_cl }} (hora de Chile){% endif %}</p>
-    {% if cobertura.get(ficha.slug) %}<p><a href="/s/{{ ficha.slug }}#cobertura-externa">Ver cobertura de prensa reciente</a></p>{% endif %}
-    <a class="pago-ver" href="/s/{{ ficha.slug }}">Ver evidencia y reportes <span aria-hidden="true">→</span></a>
+    <div class="pago-proveedor__evidencia">
+      {% if ficha.alertas %}
+      <ul class="pago-alertas" aria-label="Avisos oficiales vigentes">
+        {% for aviso in ficha.alertas %}
+        <li>
+          <a href="/s/{{ ficha.slug }}#aviso-{{ aviso.id }}">{{ aviso.titulo }}</a>
+          <span class="meta">{{ aviso.funciones|join(', ') }}{% if aviso.actualizado %}. Actualizado <time datetime="{{ aviso.actualizado }}">{{ aviso.actualizado|hora_cl }}</time> (Chile){% endif %}</span>
+        </li>
+        {% endfor %}
+      </ul>
+      {% endif %}
+      <details class="pago-proveedor__funciones">
+        <summary>Consultar funciones informadas</summary>
+        {{ funciones_pago(ficha.funciones) }}
+      </details>
+      {% if ficha.sin_novedades %}<p class="meta"><a href="/s/{{ ficha.slug }}#avisos-sin-novedades">Avisos abiertos sin novedades ({{ ficha.sin_novedades|length }})</a></p>{% endif %}
+      {% if cobertura.get(ficha.slug) %}<p class="meta"><a href="/s/{{ ficha.slug }}#cobertura-externa">Ver cobertura de prensa reciente</a></p>{% endif %}
+    </div>
   </article>
   {% else %}
   <p>Por ahora no hay pasarelas activas en el catálogo.</p>
   {% endfor %}
-</div>
+</section>
 {% endblock %}

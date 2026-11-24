@@ -1,26 +1,54 @@
 {% macro aviso_pago(aviso, proveedor, sin_novedades=false) %}
 <article class="pago-aviso" id="aviso-{{ aviso.id }}">
-  <p class="meta pago-etiqueta">{{ aviso.etiqueta }} · {{ aviso.alcance }}</p>
-  <h3>{{ aviso.titulo }}</h3>
-  <p class="pago-alcance">{{ aviso.funciones|join(' · ') }}</p>
+  <header>
+    <h3>{{ aviso.titulo }}</h3>
+    <p class="meta pago-etiqueta">{% if aviso.etiqueta %}{{ aviso.etiqueta }}. {% endif %}{{ aviso.alcance }}</p>
+  </header>
+  <p class="pago-alcance">{{ aviso.funciones|join(', ') }}</p>
   {% if aviso.novedades %}<p class="pago-mensaje">{{ aviso.novedades[0].texto }}</p>{% endif %}
-  <p class="meta">
+  <div class="meta pago-aviso__fuente">
     <a href="{{ aviso.url }}" rel="noopener">Aviso oficial de {{ proveedor }}</a>
-    {% if sin_novedades %} · Última novedad {{ (aviso.actualizado or aviso.publicado)|hora_cl }} (hora de Chile)
+    {% if sin_novedades %}
+      {% set fecha = aviso.actualizado or aviso.publicado %}
+      <span>Última novedad <time datetime="{{ fecha }}">{{ fecha|hora_cl }}</time> (hora de Chile)</span>
     {% else %}
-      {% if aviso.desde %} · Primer aviso {{ aviso.desde|hora_cl }}{% endif %}
-      {% if aviso.actualizado and aviso.actualizado != aviso.desde %} · Actualizado {{ aviso.actualizado|hora_cl }}{% endif %}
+      {% if aviso.desde %}<span>Primer aviso <time datetime="{{ aviso.desde }}">{{ aviso.desde|hora_cl }}</time> (Chile)</span>{% endif %}
+      {% if aviso.actualizado and aviso.actualizado != aviso.desde %}<span>Actualizado <time datetime="{{ aviso.actualizado }}">{{ aviso.actualizado|hora_cl }}</time> (Chile)</span>{% endif %}
     {% endif %}
-  </p>
+  </div>
   {% if aviso.novedades|length > 1 %}
   <details class="pago-novedades">
     <summary>Ver actualizaciones de este aviso</summary>
     <ol>
       {% for novedad in aviso.novedades[1:] %}
-      <li><p class="meta">{{ novedad.fecha|hora_cl }} · {{ novedad.estado }}</p><p>{{ novedad.texto }}</p></li>
+      <li><p class="meta"><time datetime="{{ novedad.fecha }}">{{ novedad.fecha|hora_cl }}</time> (Chile). {{ novedad.estado }}</p><p>{{ novedad.texto }}</p></li>
       {% endfor %}
     </ol>
   </details>
   {% endif %}
 </article>
+{% endmacro %}
+
+{% macro fuente_pago(ficha) %}
+<p class="meta pago-fuente">
+  <a href="{{ ficha.url }}" rel="noopener">Fuente oficial de {{ ficha.fuente }}</a>
+  {% if ficha.consultada %}<span>Última lectura válida <time datetime="{{ ficha.consultada.isoformat() }}">{{ ficha.consultada|hora_cl }}</time> (hora de Chile)</span>{% endif %}
+</p>
+{% endmacro %}
+
+{% macro funciones_pago(funciones) %}
+<dl class="pago-funciones">
+  {% set tonos = {'operational': 'operativo', 'degraded_performance': 'problemas', 'partial_outage': 'problemas', 'major_outage': 'caido', 'under_maintenance': 'mantenimiento'} %}
+  {% for funcion in funciones %}
+  {% set tono = tonos.get(funcion.codigo, 'desconocido') %}
+  {% if funcion.aviso and tono in ('operativo', 'desconocido') %}{% set tono = 'problemas' %}{% endif %}
+  <div>
+    <dt>{{ funcion.nombre }}</dt>
+    <dd>
+      <span class="pago-funcion-estado pago-funcion-estado--{{ tono }}">{{ funcion.estado }}</span>
+      {% if funcion.alcance %}<span class="meta">{{ funcion.alcance }}</span>{% endif %}
+    </dd>
+  </div>
+  {% endfor %}
+</dl>
 {% endmacro %}

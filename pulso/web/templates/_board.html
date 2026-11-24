@@ -1,37 +1,53 @@
 {% from "_state.html" import state_text %}
+{% macro opciones_estado(elegido='') %}
+  <option value="">Todos los estados</option>
+  {% for valor in ('caido', 'problemas', 'degradado', 'operativo', 'mantenimiento', 'desconocido') %}
+  <option value="{{ valor }}" {% if elegido == valor %}selected{% endif %}>{{ LABELS[valor] }}</option>
+  {% endfor %}
+{% endmacro %}
 {% macro filas(servicios) %}
   {% for svc, st in servicios %}
-  {% set estado = st.state if st else 'desconocido' %}
+  {% set estado = estado_servicio(st) %}
   <li class="directorio__servicio row-{{ estado }}" data-slug="{{ svc.slug }}" data-pais="{{ svc.country }}">
-    <div class="directorio__identidad">
-      <a href="/s/{{ svc.slug }}">{{ svc.name }}</a>
-      <span class="meta">{{ COUNTRY.get(svc.country, svc.country) }}{% if st and st.reports_recent %} · {{ st.reports_recent }} {{ 'reporte' if st.reports_recent == 1 else 'reportes' }}{% endif %}</span>
-    </div>
-    {{ state_text(estado) }}
+    <a class="directorio__destino" href="/s/{{ svc.slug }}">
+      <span class="directorio__identidad">
+        <span class="directorio__nombre">{{ svc.name }}</span>
+        <span class="meta">{{ COUNTRY.get(svc.country, svc.country) }}{% if st and estado != 'desconocido' and st.reports_recent %}<span class="directorio__reportes">{{ st.reports_recent }} {{ 'reporte' if st.reports_recent == 1 else 'reportes' }} recientes</span>{% endif %}</span>
+      </span>
+      {{ state_text(estado) }}
+    </a>
   </li>
   {% endfor %}
 {% endmacro %}
 {% if cats %}
 {% set limite = total if q else 4 %}
 {% set etiqueta = 'h3' if filtro_directorio else 'h2' %}
-<div class="directorio" data-directorio data-vista-previa="{{ limite }}">
+<div class="directorio" data-directorio data-vista-previa="{{ limite }}" data-estado-inicial="{{ estado|default('') }}">
   <div class="directorio__controles">
     {% if filtro_directorio %}
-    <div class="directorio__pais">
-      <label for="pais-lista" class="meta">País</label>
-      <select id="pais-lista" data-filtro-pais>
-        <option value="">Todos los países</option>
-        {% for code, name in COUNTRY.items() if code != 'global' %}<option value="{{ code }}">{{ name }}</option>{% endfor %}
-      </select>
+    <div class="directorio__filtros" data-directorio-filtros hidden>
+      <div class="directorio__campo">
+        <label for="pais-lista">País</label>
+        <select id="pais-lista" data-filtro-pais>
+          <option value="">Todos los países</option>
+          {% for code, name in COUNTRY.items() if code != 'global' %}<option value="{{ code }}">{{ name }}</option>{% endfor %}
+        </select>
+      </div>
+      <div class="directorio__campo">
+        <label for="estado-lista">Estado</label>
+        <select id="estado-lista" data-filtro-estado>{{ opciones_estado() }}</select>
+      </div>
     </div>
     {% endif %}
+    {% if not filtro_directorio %}<p class="meta directorio__resultados" aria-live="polite">Servicios encontrados <span class="figure" data-directorio-total>{{ total }}</span></p>{% endif %}
     <details class="directorio__indice" data-directorio-indice>
       <summary class="btn">Ir a una categoría</summary>
       <nav aria-label="Categorías del directorio">
         {% for cat, rows in cats %}<a href="#{{ cat|slug_id }}" data-directorio-atajo>{{ cat }}</a>{% endfor %}
       </nav>
     </details>
-    <button type="button" class="btn btn--quiet" aria-controls="directorio-servicios" data-directorio-expandir hidden>Expandir categorías</button>
+    <button type="button" class="btn btn--quiet" aria-controls="directorio-servicios" aria-expanded="false" data-directorio-expandir hidden>Expandir categorías</button>
+    <button type="button" class="btn btn--quiet" aria-controls="directorio-servicios" aria-pressed="false" data-directorio-favoritos hidden>Solo favoritos</button>
   </div>
   <div class="directorio__rejilla" id="directorio-servicios">
   {% for cat, rows in cats %}
@@ -56,6 +72,6 @@
   </section>
   {% endfor %}
   </div>
-  <p class="meta" data-directorio-vacio hidden>No hay servicios para el país seleccionado.</p>
+  <p class="meta directorio__vacio" data-directorio-vacio role="status" hidden>Ningún servicio coincide con estos filtros.</p>
 </div>
 {% endif %}

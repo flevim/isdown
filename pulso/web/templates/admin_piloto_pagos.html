@@ -2,7 +2,7 @@
 {% block title %}Piloto privado de Webpay Plus | Panel de isdown{% endblock %}
 {% set estados = {'anomalia': 'Alza de errores', 'esperado': 'Dentro de lo esperado',
                   'sin_datos': 'Bloques incompletos', 'sin_historial': 'Historial insuficiente', 'pocos_intentos': 'Pocos intentos'} %}
-{% macro tasa(valor) -%}{{ '%.1f'|format(100 * valor)|replace('.', ',') ~ ' %' if valor is not none else '—' }}{%- endmacro %}
+{% macro tasa(valor) -%}{{ '%.1f'|format(100 * valor)|replace('.', ',') ~ ' %' if valor is not none else 'sin dato' }}{%- endmacro %}
 {% block content %}
 <div class="admin-head">
   <h1>Piloto privado de Webpay Plus</h1>

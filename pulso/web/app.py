@@ -56,6 +56,7 @@ from .admin import read_form, router as admin_router  # noqa: E402
 from .piloto_pagos import router as piloto_pagos_router  # noqa: E402
 from .sondas_v2 import router as sondas_v2_router  # noqa: E402
 from .producto import router as producto_router  # noqa: E402
+from .red import observacion, red_portada  # noqa: E402
 
 app.include_router(admin_router)
 app.include_router(piloto_pagos_router)
@@ -203,6 +204,9 @@ def _state(st: ServiceState | None) -> str:
     return st.state if st and utcnow() - aware(st.updated_at) <= salud.MOTOR_MAX_SILENCIO else "desconocido"
 
 
+templates.env.globals["estado_servicio"] = _state
+
+
 def _service_or_404(s: Session, slug: str) -> Service:
     svc = s.scalar(select(Service).where(Service.slug == slug, Service.active.is_(True)))
     if svc is None:
@@ -342,11 +346,12 @@ def inicio(request: Request, q: str = "", pais: str = "", db: Session = Depends(
         "fuentes_pagos_sin_datos": sum(not f["vigente"] for f in fichas),
         "titular": titular, "bajada": bajada, "hora": utcnow().astimezone(CHILE).strftime("%H:%M"),
         "fallando": fallando[:8], "mas_fallando": max(0, len(fallando) - 8), "counts": counts, "lentos": lentos, "cats": cats,
-        "top_reportados": top_reportados, "mapa": _mapa_chile(db, now), "regions": _regions_alive(db), "total": len(rows)})
+        "top_reportados": top_reportados, "mapa": _mapa_chile(db, now), "regions": _regions_alive(db), "total": len(rows),
+        "red": red_portada(db, rows, _state, [f["svc"].slug for f in fallando])})
 
 
 @app.get("/servicios", response_class=HTMLResponse)
-def servicios(request: Request, q: str = "", pais: str = "", db: Session = Depends(get_db)):
+def servicios(request: Request, q: str = "", pais: str = "", estado: str = "", db: Session = Depends(get_db)):
     rows = _all_services(db)
     if pais:
         rows = [r for r in rows if r[0].country in (pais, "global")]
@@ -356,6 +361,9 @@ def servicios(request: Request, q: str = "", pais: str = "", db: Session = Depen
         hits = buscar.buscar(q.strip()[:60], [r[0] for r in rows])
         aproximado = bool(hits) and hits[0][0] < buscar.EXACTO
         rows = [by_id[s.id] for _, s in hits]
+    estado = estado if estado in LABELS else ""
+    if estado:
+        rows = [row for row in rows if _state(row[1]) == estado]
     groups: dict[str, list] = defaultdict(list)
     for r in rows:
         groups[r[0].category].append(r)
@@ -363,7 +371,7 @@ def servicios(request: Request, q: str = "", pais: str = "", db: Session = Depen
     cats = sorted(groups.items(), key=lambda kv: order.index(kv[0]) if kv[0] in order else 99)
     incidents = db.scalars(select(Incident).where(Incident.ended_at.is_(None)).order_by(Incident.started_at.desc())).all()
     return templates.TemplateResponse(request, "servicios.html", {
-        "cats": cats, "incidents": incidents, "q": q, "pais": pais, "aproximado": aproximado,
+        "cats": cats, "incidents": incidents, "q": q, "pais": pais, "estado": estado, "aproximado": aproximado,
         "regions": _regions_alive(db), "total": len(rows)})
 
 
@@ -451,7 +459,10 @@ def servicio(request: Request, slug: str, db: Session = Depends(get_db)):
 @app.get("/pagos/chile", response_class=HTMLResponse)
 def pagos_chile(request: Request, db: Session = Depends(get_db)):
     ahora = utcnow()
-    return templates.TemplateResponse(request, "pagos.html", {"fichas": _fichas_pagos(db, ahora),
+    web = {svc.slug: (_state(st), st.reports_recent if st else 0) for svc, st in db.execute(
+        select(Service, ServiceState).outerjoin(ServiceState, ServiceState.service_id == Service.id)
+        .where(Service.slug.in_(pagos.PROVEEDORES))).all()}
+    return templates.TemplateResponse(request, "pagos.html", {"fichas": _fichas_pagos(db, ahora), "web": web,
                                                              "cobertura": noticias.vigentes(db, ahora)})
 
 
@@ -626,9 +637,15 @@ def api_salud() -> JSONResponse:
 
 
 @app.get("/api/estado")
-def api_estado(db: Session = Depends(get_db)) -> dict:
-    return {"generado": utcnow(), "alerta_global": alerta.actual(),
-            "servicios": [_svc_json(a, b) for a, b in _all_services(db)]}
+def api_estado(red: str = "", db: Session = Depends(get_db)) -> dict:
+    rows = _all_services(db)
+    servicios = [_svc_json(a, b) for a, b in rows]
+    datos = {"generado": utcnow(), "alerta_global": alerta.actual(), "servicios": servicios}
+    if red:
+        visibles = set(red[:600].split(",")[:20])
+        datos["red"] = {svc.slug: observacion(st, dato["estado"]) for (svc, st), dato in zip(rows, servicios)
+                        if svc.slug in visibles}
+    return datos
 
 
 @app.get("/api/servicios/{slug}")

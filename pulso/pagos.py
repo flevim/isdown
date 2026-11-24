@@ -218,5 +218,6 @@ def ficha(slug: str, fuente: PaymentStatus | None, now: datetime) -> dict:
             "recientes": fuente.recent[:6] if fuente else [],
             "funciones": [{"nombre": nombre, "estado": "Con aviso oficial activo" if nombre in funciones_con_aviso
                            else ESTADOS_FUNCION.get(estados.get(codigo), "Sin estado verificado"),
-                           "alcance": "Estado general del componente" if slug == "mercado-pago" and codigo != proveedor["principal"] else ""}
+                           "alcance": "Estado general del componente" if slug == "mercado-pago" and codigo != proveedor["principal"] else "",
+                           "codigo": estados.get(codigo) or "", "aviso": nombre in funciones_con_aviso}
                           for codigo, nombre in proveedor["funciones"].items()]}

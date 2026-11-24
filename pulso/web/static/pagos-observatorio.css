@@ -1,0 +1,182 @@
+/* Hallmark · Network Observatory · recorrido de pagos y evidencia oficial */
+/* Revisión · las etapas conceptuales tienen un alcance visible y las incidencias conservan la fuente y la fecha. */
+.pago-cabecera { padding-block: var(--space-lg); }
+.pago-cabecera h1 { max-width: none; }
+.pago-cabecera .lead { max-width: 62ch; }
+.pago-cabecera--flujo { display: flex; flex-wrap: wrap; align-items: end; justify-content: space-between; gap: var(--space-md); }
+.pago-cabecera--ficha { display: grid; gap: var(--space-xs); }
+
+.pago-recorrido {
+  padding: var(--space-lg);
+  border: var(--hair) solid var(--line);
+  border-radius: var(--radius-surface);
+  background: var(--surface-1);
+}
+.pago-recorrido__cabecera { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: start; gap: var(--space-xs) var(--space-md); }
+.pago-recorrido__cabecera a { display: inline-flex; align-items: center; min-block-size: 44px; color: var(--signal); }
+.pago-recorrido h2 { margin-block-end: var(--space-xs); }
+.pago-flujo {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: var(--space-md);
+  margin: var(--space-lg) 0 0;
+  padding: 0;
+  list-style: none;
+  align-items: start;
+}
+.pago-flujo__paso { position: relative; min-inline-size: 0; }
+.pago-flujo__paso:not(:last-child)::after {
+  content: "";
+  position: absolute;
+  inset-block-start: 33px;
+  inset-inline-start: 100%;
+  inline-size: var(--space-md);
+  block-size: var(--hair);
+  background: var(--line);
+  pointer-events: none;
+}
+.pago-flujo__paso:has(details[open]):not(:last-child)::after {
+  background: var(--signal);
+  opacity: .65;
+  animation: pago-conexion var(--dur-3) var(--ease-out);
+}
+@keyframes pago-conexion {
+  from { opacity: .2; }
+  to { opacity: .65; }
+}
+.pago-flujo details {
+  background: var(--bg);
+  border: var(--hair) solid var(--line);
+  border-radius: var(--radius-control);
+}
+.pago-flujo details[open] { border-color: var(--muted); }
+.pago-flujo__paso--cubierto details { border-color: var(--signal); }
+.pago-flujo summary,
+.pago-proveedor__funciones summary,
+.pago-historial__item summary,
+.pago-novedades summary {
+  min-block-size: 44px;
+  cursor: pointer;
+}
+.pago-flujo summary {
+  display: grid;
+  grid-template-columns: 20px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--space-sm);
+  padding: var(--space-sm);
+  min-block-size: 66px;
+  list-style: none;
+  transition: background-color var(--dur-1) var(--ease-std);
+}
+.pago-flujo summary::-webkit-details-marker { display: none; }
+.pago-flujo summary:hover { background: var(--surface-2); }
+.pago-flujo summary:focus-visible { outline-offset: -3px; }
+.pago-flujo summary::after {
+  content: "";
+  inline-size: .45rem;
+  block-size: .45rem;
+  margin-inline: .18rem;
+  border-block-end: var(--hair) solid var(--muted);
+  border-inline-end: var(--hair) solid var(--muted);
+  transform: translateY(-.12rem) rotate(45deg);
+}
+.pago-flujo details[open] > summary::after { transform: translateY(.12rem) rotate(225deg); }
+.pago-flujo__icono { inline-size: 20px; block-size: 20px; color: var(--none); stroke: currentColor; stroke-width: 1.4; stroke-linejoin: round; stroke-linecap: round; }
+.pago-flujo__paso--cubierto .pago-flujo__icono { color: var(--signal); }
+.pago-flujo summary strong { display: block; font-size: var(--text-sm); line-height: 1.25; }
+.pago-flujo summary small { display: block; color: var(--muted); font-size: var(--text-xs); line-height: 1.35; }
+.pago-flujo__detalle { border-block-start: var(--hair) solid var(--line-soft); padding: var(--space-sm); color: var(--text-2); font-size: var(--text-sm); }
+
+.pago-directorio, .pago-seccion, .pago-evidencia { margin-block: var(--space-xl); }
+.pago-directorio h2, .pago-seccion h2, .pago-evidencia h2 { margin-block-end: var(--space-md); }
+.pago-proveedor {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+  align-items: start;
+  gap: var(--space-lg) var(--space-xl);
+  padding-block: var(--space-lg);
+  border-block-start: var(--hair) solid var(--line);
+}
+.pago-proveedor:last-child { border-block-end: var(--hair) solid var(--line); }
+.pago-proveedor__lectura, .pago-proveedor__evidencia { min-width: 0; display: grid; gap: var(--space-xs); align-content: start; }
+.pago-proveedor__lectura h3 { font-size: var(--text-xl); }
+.pago-proveedor__lectura h3 a { text-decoration-color: var(--line); }
+.pago-proveedor__lectura h3 a:hover { text-decoration-color: currentColor; }
+.pago-ver { display: inline-flex; align-items: center; min-block-size: 44px; width: fit-content; }
+.pago-fuente { display: grid; gap: var(--space-2xs); }
+.pago-fuente a { width: fit-content; }
+.pago-proveedor__funciones { border-block: var(--hair) solid var(--line-soft); }
+.pago-proveedor__funciones summary, .pago-historial__item summary, .pago-novedades summary { padding-block: var(--space-xs); }
+.pago-proveedor__funciones summary:hover, .pago-historial__item summary:hover, .pago-novedades summary:hover { color: var(--signal); }
+
+.pago-veredicto { font-weight: 650; }
+.pago-veredicto--operativo, .pago-funcion-estado--operativo { color: var(--up); }
+.pago-veredicto--problemas, .pago-veredicto--mantenimiento,
+.pago-funcion-estado--problemas, .pago-funcion-estado--mantenimiento { color: var(--warn); }
+.pago-funcion-estado--caido { color: var(--down); }
+.pago-veredicto--desconocido, .pago-funcion-estado--desconocido { color: var(--none); }
+.pago-estado {
+  margin-block-start: var(--space-xs);
+  padding: var(--space-md);
+  display: grid;
+  gap: var(--space-xs);
+  border: var(--hair) solid var(--line);
+  border-inline-start: 2px solid var(--pago-tono, var(--none));
+  border-radius: var(--radius-control);
+  background: var(--surface-1);
+}
+.pago-estado--operativo { --pago-tono: var(--up); }
+.pago-estado--problemas, .pago-estado--mantenimiento { --pago-tono: var(--warn); }
+.pago-estado .pago-veredicto { font-size: var(--text-lg); }
+.pago-alertas, .pago-reportes { list-style: none; margin: 0; padding: 0; }
+.pago-alertas li, .pago-reportes li { padding-block: var(--space-xs); border-block-start: var(--hair) solid var(--line-soft); }
+.pago-alertas .meta, .pago-funciones .meta { display: block; }
+.pago-reportes li { display: flex; justify-content: space-between; gap: var(--space-sm); }
+.pago-reportes strong, .pago-fuente time, .pago-aviso__fuente time { font-family: var(--font-mono); font-variant-numeric: tabular-nums; }
+.pago-evidencia__columnas { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); gap: var(--space-md) var(--space-lg); }
+.pago-evidencia__columnas > div { border-block-start: var(--hair) solid var(--line); padding: var(--space-md) 0; min-width: 0; background: transparent; }
+.pago-evidencia__columnas > div > p { margin-block-start: var(--space-xs); }
+.pago-evidencia__oficial { grid-row: span 2; }
+.pago-funciones { margin-block-end: 0; }
+.pago-funciones > div { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-items: baseline; gap: var(--space-xs) var(--space-md); padding-block: var(--space-sm); border-block-start: var(--hair) solid var(--line-soft); }
+.pago-funciones dt { font-weight: 600; }
+.pago-funciones dd { margin: 0; color: var(--text-2); }
+.pago-funcion-estado { font-size: var(--text-sm); }
+
+.pago-aviso { padding-block: var(--space-md); display: grid; gap: var(--space-xs); border-block-start: var(--hair) solid var(--line); overflow-wrap: anywhere; }
+.pago-aviso header { display: grid; gap: var(--space-xs); }
+.pago-aviso h3 { margin: 0; }
+.pago-alcance { font-weight: 600; }
+.pago-aviso__fuente { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--space-xs) var(--space-md); }
+.pago-mensaje, .pago-novedades li p:last-child { white-space: pre-line; }
+.pago-novedades summary, .pago-historial__item > summary { width: fit-content; }
+.pago-novedades ol { margin-block-end: 0; }
+.pago-novedades li + li { margin-block-start: var(--space-xs); }
+.pago-historial__item { border-block-start: var(--hair) solid var(--line); }
+.pago-historial__item > summary time { padding-inline-start: var(--space-xs); }
+.pago-etiqueta { font-size: var(--text-sm); }
+.pago-aviso, #pasarelas-pago, #avisos-sin-novedades, #cobertura-externa, #reportar { scroll-margin-top: 7rem; }
+
+@media (max-width: 48rem) {
+  .pago-flujo { grid-template-columns: minmax(0, 1fr); gap: var(--space-xs); }
+  .pago-flujo__paso:not(:last-child)::after {
+    inset-block-start: 100%;
+    inset-inline-start: 23px;
+    inline-size: var(--hair);
+    block-size: var(--space-xs);
+  }
+  .pago-flujo summary { min-block-size: 52px; }
+  .pago-flujo__detalle { padding-inline-start: 44px; }
+  .pago-proveedor, .pago-evidencia__columnas { grid-template-columns: minmax(0, 1fr); gap: var(--space-sm); }
+  .pago-evidencia__oficial { grid-row: auto; }
+}
+
+@media (max-width: 30rem) {
+  .pago-recorrido { padding: var(--space-md); }
+  .pago-funciones > div { grid-template-columns: minmax(0, 1fr); gap: var(--space-2xs); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .pago-flujo__paso:has(details[open]):not(:last-child)::after { animation: none; }
+  .pago-flujo summary { transition: none; }
+}

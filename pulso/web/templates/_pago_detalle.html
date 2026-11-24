@@ -1,12 +1,12 @@
-{% from "_pago_aviso.html" import aviso_pago %}
-<header class="pago-cabecera">
+{% from "_pago_aviso.html" import aviso_pago, funciones_pago, fuente_pago %}
+<header class="pago-cabecera pago-cabecera--ficha">
   <p class="crumb"><a href="/pagos/chile">Pagos en Chile</a></p>
   <h1 class="headline">{{ pago.nombre }}</h1>
-  <p class="pago-veredicto pago-veredicto--{{ pago.tono }}">{{ pago.titular }}</p>
-  {% if pago.aviso_principal %}<p><a href="#aviso-{{ pago.aviso_principal.id }}">{{ pago.aviso_principal.titulo }}</a> · {{ pago.aviso_principal.alcance }}</p>{% endif %}
-  <p class="meta"><a href="{{ pago.url }}" rel="noopener">Fuente oficial de {{ pago.fuente }}</a>
-    {% if pago.consultada %} · Última lectura válida {{ pago.consultada|hora_cl }} (hora de Chile){% endif %}
-  </p>
+  <div class="pago-estado pago-estado--{{ pago.tono }}">
+    <p class="pago-veredicto pago-veredicto--{{ pago.tono }}">{{ pago.titular }}</p>
+    {% if pago.aviso_principal %}<p><a href="#aviso-{{ pago.aviso_principal.id }}">{{ pago.aviso_principal.titulo }}</a></p><p class="meta">Alcance: {{ pago.aviso_principal.alcance }}</p>{% endif %}
+    {{ fuente_pago(pago) }}
+  </div>
 </header>
 {% include "_servicio_acciones.html" %}
 
@@ -20,25 +20,21 @@
 <section class="pago-evidencia" aria-labelledby="pago-evidencia-titulo">
   <h2 id="pago-evidencia-titulo">Qué sabemos del pago</h2>
   <div class="pago-evidencia__columnas">
-    <div>
+    <div class="pago-evidencia__oficial">
       <h3>Estado informado por función</h3>
-      <dl class="pago-funciones">
-        {% for funcion in pago.funciones %}
-        <div><dt>{{ funcion.nombre }}</dt><dd>{{ funcion.estado }}{% if funcion.alcance %}<span class="meta">{{ funcion.alcance }}</span>{% endif %}</dd></div>
-        {% endfor %}
-      </dl>
+      {{ funciones_pago(pago.funciones) }}
     </div>
     <div>
       <h3>Medición del sitio web</h3>
       {% if pago.sonda %}
-      <p class="meta">{{ pago.sonda.ts|hora_cl }} · {{ pago.sonda.region }}</p>
+      <p class="meta">{{ pago.sonda.region }}, <time datetime="{{ pago.sonda.ts.isoformat() }}">{{ pago.sonda.ts|hora_cl }}</time> (Chile)</p>
       <p>{% if pago.sonda.kind == 'ok' %}La web respondió.{% elif pago.sonda.kind == 'bloqueado' %}El servidor respondió y filtró la sonda.{% else %}La última sonda tuvo un error al abrir la web.{% endif %}</p>
       {% else %}<p>Sin mediciones recientes de la web.</p>{% endif %}
       <p class="meta">La sonda verifica el acceso al sitio. El procesamiento de pagos se informa por separado.</p>
     </div>
     <div>
       <h3>Reportes de visitantes</h3>
-      <p class="meta">Última hora · Experiencias sin confirmar</p>
+      <p class="meta">Última hora. Experiencias sin confirmar</p>
       {% if pago.reportes %}
       <ul class="pago-reportes">{% for tipo, cantidad in pago.reportes %}<li>{{ reporte_etiqueta(tipo) }} <strong>{{ cantidad }}</strong></li>{% endfor %}</ul>
       {% else %}<p>Sin reportes en la última hora.</p>{% endif %}
@@ -60,7 +56,7 @@
   <h2 id="pago-cerrados">Avisos cerrados por el proveedor</h2>
   {% for aviso in pago.recientes %}
   <details class="pago-historial__item">
-    <summary>{{ aviso.titulo }}{% if aviso.actualizado %} <span class="meta">· {{ aviso.actualizado|hora_cl }}</span>{% endif %}</summary>
+    <summary>{{ aviso.titulo }}{% if aviso.actualizado %} <time class="meta" datetime="{{ aviso.actualizado }}">{{ aviso.actualizado|hora_cl }} (Chile)</time>{% endif %}</summary>
     {{ aviso_pago(aviso, pago.fuente) }}
   </details>
   {% endfor %}

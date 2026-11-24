@@ -7,10 +7,13 @@
   function refresh() {
     var nodes = document.querySelectorAll("[data-slug]");
     if (!nodes.length) return;
-    fetch("/api/estado", { headers: { Accept: "application/json" } })
+    var graph = document.querySelectorAll("[data-nodo]");
+    var slugs = Array.from(graph, function (node) { return node.getAttribute("data-slug"); });
+    var url = "/api/estado" + (slugs.length ? "?" + new URLSearchParams({ red: slugs.join(",") }) : "");
+    fetch(url, { headers: { Accept: "application/json" } })
       .then(function (r) { return r.ok ? r.json() : null; })
       .then(function (data) {
-        if (!data) return;
+        if (!data) { sinConexion(); return; }
         var alarm = document.getElementById("alerta-global");
         if (alarm) {
           var a = alarm.querySelector("[data-alerta-texto]");
@@ -30,22 +33,53 @@
         nodes.forEach(function (el) {
           var s = bySlug[el.getAttribute("data-slug")];
           if (!s) return;
-          el.className = el.className.replace(/row-\w+/, "row-" + s.estado);
+          var rowState = Array.from(el.classList).find(function (clase) { return clase.startsWith("row-"); });
+          if (rowState) el.classList.replace(rowState, "row-" + s.estado);
           var st = el.querySelector("[data-state]");
           if (st) { st.className = "st st-" + s.estado; st.textContent = LABELS[s.estado] || s.estado; }
         });
-        stamp();
+        contar(data.servicios);
+        stamp(data.generado);
+        document.body.classList.remove("sin-conexion");
+        document.dispatchEvent(new CustomEvent("isdown:estado", { detail: data }));
       })
-      .catch(function () { /* sin conexión: se reintenta en el próximo ciclo */ });
+      .catch(sinConexion);  // sin conexión: se reintenta en el próximo ciclo
+  }
+  // Estado de conexión con isdown: se avisa sin borrar lo último que se sabía.
+  function sinConexion() {
+    document.body.classList.add("sin-conexion");
+    document.querySelectorAll("[data-actualizado]").forEach(function (el) {
+      el.textContent = "Sin conexión con isdown. Mostramos lo último que sabíamos; reintentamos en un minuto.";
+    });
+    document.dispatchEvent(new CustomEvent("isdown:sin-conexion"));
+  }
+  // Se publica el valor real y se anima su énfasis visual, sin mostrar totales intermedios.
+  var quieto = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)");
+  function contar(servicios) {
+    var n = { operativo: 0, problemas: 0, caido: 0, desconocido: 0, mantenimiento: 0 };
+    servicios.forEach(function (x) {
+      var k = x.estado === "degradado" ? "problemas" : x.estado;
+      if (k in n) n[k]++;
+    });
+    document.querySelectorAll("[data-contador]").forEach(function (el) {
+      var value = n[el.getAttribute("data-contador")];
+      if (value === undefined || Number(el.textContent) === value) return;
+      el.textContent = value;
+      if (el.parentElement && !el.parentElement.classList.contains("stat--none")) el.parentElement.classList.toggle("stat--cero", !value);
+      var bounds = el.getBoundingClientRect();
+      if (!document.hidden && bounds.bottom > 0 && bounds.top < innerHeight && !(quieto && quieto.matches) && el.animate) {
+        el.animate([{ opacity: 0.45, transform: "translateY(2px)" }, { opacity: 1, transform: "none" }], 240);
+      }
+    });
   }
   // Hora de la última actualización, junto al botón "Actualizar" (que recarga la página).
-  function stamp() {
-    var t = new Date().toLocaleTimeString("es-CL", { hour: "2-digit", minute: "2-digit", hour12: false });
+  function stamp(generated) {
+    if (!generated) return;
+    var t = new Date(generated).toLocaleTimeString("es-CL", { hour: "2-digit", minute: "2-digit", hour12: false, timeZone: "America/Santiago" });
     document.querySelectorAll("[data-actualizado]").forEach(function (el) {
       el.textContent = "Actualizado a las " + t + ". Se actualiza solo cada minuto.";
     });
   }
-  stamp();
   setInterval(refresh, 60000);
 
   // "Buscar" de la barra inferior: lleva el foco al buscador de la página (sin JS, el enlace igual llega).
@@ -74,7 +108,7 @@
     list.className = "suggest";
     list.setAttribute("role", "listbox");
     list.hidden = true;
-    form.appendChild(list);
+    (input.closest(".directorio-busqueda__consulta") || form).appendChild(list);
     input.setAttribute("role", "combobox");
     input.setAttribute("aria-autocomplete", "list");
     input.setAttribute("aria-controls", listId);
@@ -176,7 +210,10 @@
   // ---------- Directorio por categorías. La vista previa siempre muestra los primeros resultados del filtro.
   var directorio = document.querySelector("[data-directorio]");
   if (directorio) {
-    var filtro = directorio.querySelector("[data-filtro-pais]");
+    var filtroPais = directorio.querySelector("[data-filtro-pais]");
+    var filtroEstado = directorio.querySelector("[data-filtro-estado]");
+    var filtros = directorio.querySelector("[data-directorio-filtros]");
+    var soloFavoritos = directorio.querySelector("[data-directorio-favoritos]");
     var indice = directorio.querySelector("[data-directorio-indice]");
     var expandir = directorio.querySelector("[data-directorio-expandir]");
     var total = document.querySelector("[data-directorio-total]");
@@ -200,25 +237,38 @@
 
     function rotularExpansion() {
       var extensiones = extensionesVisibles();
+      var abiertas = extensiones.length > 0 && extensiones.every(function (item) { return item.open; });
       expandir.hidden = !extensiones.length;
-      expandir.textContent = extensiones.every(function (item) { return item.open; })
-        ? "Contraer categorías" : "Expandir categorías";
+      expandir.setAttribute("aria-expanded", String(abiertas));
+      expandir.textContent = abiertas ? "Contraer categorías" : "Expandir categorías";
+    }
+
+    function ordenarFilas(lista, filas) {
+      if (!lista) return;
+      var anteriores = Array.from(lista.children).filter(function (fila) { return !fila.hidden; });
+      if (filas.length !== anteriores.length || filas.some(function (fila, i) { return fila !== anteriores[i]; })) {
+        lista.append.apply(lista, filas);
+      }
     }
 
     function filtrarDirectorio() {
-      var pais = filtro.value;
+      var pais = filtroPais ? filtroPais.value : "";
+      var estado = filtroEstado ? filtroEstado.value : directorio.getAttribute("data-estado-inicial");
+      var favoritosActivos = soloFavoritos.getAttribute("aria-pressed") === "true";
+      var guardados = favoritosActivos ? new Set(pinned().map(function (p) { return p.slug; })) : null;
+      var foco = document.activeElement;
       var resultados = 0;
       cajas.forEach(function (grupo, i) {
-        var encontrados = 0;
-        grupo.filas.forEach(function (fila) {
+        var coincidencias = grupo.filas.filter(function (fila) {
           var origen = fila.getAttribute("data-pais");
-          fila.hidden = !!pais && origen !== pais && origen !== "global";
-          if (!fila.hidden) {
-            var lista = encontrados < limite ? grupo.resumen : grupo.resto;
-            lista.appendChild(fila);
-            encontrados++;
-          }
+          var coincide = (!pais || origen === pais || origen === "global") && (!estado || fila.classList.contains("row-" + estado)) &&
+            (!guardados || guardados.has(fila.getAttribute("data-slug")));
+          fila.hidden = !coincide;
+          return coincide;
         });
+        ordenarFilas(grupo.resumen, coincidencias.slice(0, limite));
+        ordenarFilas(grupo.resto, coincidencias.slice(limite));
+        var encontrados = coincidencias.length;
         grupo.caja.hidden = !encontrados;
         atajos[i].hidden = !encontrados;
         grupo.cuenta.textContent = encontrados + (encontrados === 1 ? " servicio" : " servicios");
@@ -229,10 +279,30 @@
         }
         resultados += encontrados;
       });
-      total.textContent = resultados;
+      if (total && total.textContent !== String(resultados)) total.textContent = resultados;
       vacio.hidden = !!resultados;
       indice.hidden = !resultados;
       rotularExpansion();
+      if (directorio.contains(foco) && !foco.closest("[hidden]") && document.activeElement !== foco) {
+        foco.focus({ preventScroll: true });
+      }
+    }
+
+    function filtrosDesdeUrl() {
+      var valores = new URLSearchParams(window.location.search);
+      filtroPais.value = valores.get("directorio_pais") || "";
+      filtroEstado.value = valores.get("directorio_estado") || "";
+      filtrarDirectorio();
+    }
+
+    function guardarFiltros() {
+      var url = new URL(window.location.href);
+      [["directorio_pais", filtroPais.value], ["directorio_estado", filtroEstado.value]].forEach(function (par) {
+        if (par[1]) url.searchParams.set(par[0], par[1]);
+        else url.searchParams.delete(par[0]);
+      });
+      window.history.replaceState(window.history.state, "", url);
+      filtrarDirectorio();
     }
 
     function abrirCategoria(fragmento) {
@@ -257,10 +327,31 @@
         indice.open = false;
       });
     });
-    if (filtro) {
-      filtro.addEventListener("change", filtrarDirectorio);
-      if (filtro.value) filtrarDirectorio();
+    if (filtros) {
+      filtros.hidden = false;
+      filtroPais.addEventListener("change", guardarFiltros);
+      filtroEstado.addEventListener("change", guardarFiltros);
+      window.addEventListener("popstate", filtrosDesdeUrl);
+      if (new URLSearchParams(window.location.search).has("directorio_pais") ||
+          new URLSearchParams(window.location.search).has("directorio_estado")) filtrosDesdeUrl();
     }
+    function ofrecerFavoritos() {
+      soloFavoritos.hidden = !pinned().length;
+      if (soloFavoritos.hidden) soloFavoritos.setAttribute("aria-pressed", "false");
+    }
+    soloFavoritos.addEventListener("click", function () {
+      soloFavoritos.setAttribute("aria-pressed", String(soloFavoritos.getAttribute("aria-pressed") !== "true"));
+      filtrarDirectorio();
+    });
+    window.addEventListener("storage", function (ev) {
+      if (ev.key !== KEY && ev.key !== null) return;
+      ofrecerFavoritos();
+      filtrarDirectorio();
+    });
+    Promise.resolve().then(ofrecerFavoritos);
+    document.addEventListener("isdown:estado", function () {
+      if ((filtroEstado && filtroEstado.value) || directorio.getAttribute("data-estado-inicial")) filtrarDirectorio();
+    });
     window.addEventListener("hashchange", function () { abrirCategoria(location.hash); });
     abrirCategoria(location.hash);
     rotularExpansion();
