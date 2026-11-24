@@ -6,7 +6,7 @@
 {% block description %}{% if pago %}Estado del procesamiento de pagos de {{ pago.nombre }}, incidentes del proveedor y reportes de usuarios.{% else %}¿{{ svc.name }} no funciona? Estado en tiempo real de {{ svc.name }} medido desde varias ubicaciones, reportes de usuarios, página oficial y posibles causas.{% endif %}{% endblock %}
 {% block og_title %}{% if pago %}{{ pago.nombre }} · {{ pago.resumen }}{% else %}{{ svc.name }}: {{ LABELS[state] }}{% if st and state != 'desconocido' %} {{ st.since|hace }}{% endif %}{% endif %} | isdown{% endblock %}
 {% block og_image %}{{ PUBLIC_URL }}/og/{{ svc.slug }}.png?e={{ pago.tono if pago else state }}{% if pago and pago.consultada %}&amp;t={{ pago.consultada.timestamp()|int }}{% elif not pago and st %}&amp;t={{ st.since.timestamp()|int }}{% endif %}{% endblock %}
-{% block scripts %}<script src="/static/ficha-observatorio.js?v=obs1" defer></script>{% endblock %}
+{% block scripts %}<script src="/static/ficha-observatorio.js?v={{ ASSET_V }}" defer></script>{% endblock %}
 {% block content %}
 <div class="ficha">
 {% if pago %}

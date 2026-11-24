@@ -17,8 +17,9 @@
   <meta name="twitter:card" content="summary_large_image">
   {% if noindex %}<meta name="robots" content="noindex, nofollow">{% else %}<link rel="canonical" href="{{ PUBLIC_URL }}{{ request.url.path }}">{% endif %}
   <link rel="icon" href="/static/favicon.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="/static/estilo.css?v=observatorio">
-  <script src="/static/pulso.js?v=observatorio" defer></script>
+  {% for hoja in ("tokens", "base", "interfaz", "observatorio", "pagos-observatorio", "directorio-observatorio", "ficha-observatorio", "estilo") %}
+  <link rel="stylesheet" href="/static/{{ hoja }}.css?v={{ ASSET_V }}">{% endfor %}
+  <script src="/static/pulso.js?v={{ ASSET_V }}" defer></script>
   {% block scripts %}{% endblock %}
 </head>
 <body>

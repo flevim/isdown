@@ -205,6 +205,9 @@ def _state(st: ServiceState | None) -> str:
 
 
 templates.env.globals["estado_servicio"] = _state
+# Versión de los archivos estáticos: cambia con su contenido, así ningún navegador usa una hoja vieja.
+ASSET_V = hashlib.sha256(b"".join(f.read_bytes() for f in sorted((HERE / "static").glob("*.*")))).hexdigest()[:10]
+templates.env.globals["ASSET_V"] = ASSET_V
 
 
 def _service_or_404(s: Session, slug: str) -> Service:

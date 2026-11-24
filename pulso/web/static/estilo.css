@@ -1,9 +1,3 @@
 /* Hallmark · shape: app screen · genre: modern-minimal · theme: custom Network Observatory · redesign: full · axes: dark/sans/cool · v2.0.0 */
 /* Hallmark · pre-emit critique: el grafo gana su espacio cuando conserva la búsqueda en el primer pliegue y cada nodo puede explicar sus mediciones. */
-@import url("./tokens.css");
-@import url("./base.css");
-@import url("./interfaz.css");
-@import url("./observatorio.css");
-@import url("./pagos-observatorio.css");
-@import url("./directorio-observatorio.css");
-@import url("./ficha-observatorio.css");
+/* Índice del sistema: base.html enlaza tokens, base, interfaz y los módulos por página con ?v= de su contenido. */

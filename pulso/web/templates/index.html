@@ -4,7 +4,7 @@
 {% set malos = counts.caido + counts.problemas %}
 {% set estado_global = 'desconocido' if counts.desconocido == total else ('caido' if counts.caido else ('problemas' if counts.problemas or counts.degradado or pagos_afectados else 'operativo')) %}
 {% block title %}{% if malos %}({{ malos }}) {% endif %}¿Está caído? Estado de servicios en tiempo real | isdown{% endblock %}
-{% block scripts %}<script src="/static/red.js?v=observatorio" defer></script>{% endblock %}
+{% block scripts %}<script src="/static/red.js?v={{ ASSET_V }}" defer></script>{% endblock %}
 {% block content %}
 <section class="observatorio sign sign--ahora sign--{{ estado_global }}" aria-labelledby="titular">
   <div class="observatorio__cabeza">
