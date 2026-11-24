@@ -260,7 +260,7 @@
     var params = new URLSearchParams(location.search);
     if (SLUG.test(params.get("servicio") || "")) elegido = { slug: params.get("servicio"), nombre: params.get("servicio") };
 
-    var escapar = function (t) { return t.replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;"); };
+    var escapar = function (t) { return t.replace(/"/g, "&quot;").replace(/</g, "&lt;").replace(/>/g, "&gt;"); };
     var actualizar = function () {
       var v = form.querySelector('input[name="v"]:checked').value;
       var tema = form.querySelector('input[name="tema"]:checked').value;
@@ -293,6 +293,12 @@
       else { codigo.select(); try { document.execCommand("copy"); hecho(); } catch (e) { /* selección manual */ } }
     });
     actualizar();
+    // Si se llegó desde una ficha (?servicio=slug), trae el nombre real para el título del widget.
+    if (params.get("servicio")) {
+      fetch("/api/v1/servicios/" + encodeURIComponent(elegido.slug)).then(function (r) { return r.ok ? r.json() : null; })
+        .then(function (d) { if (d && d.slug === elegido.slug) { elegido.nombre = d.nombre; actualizar(); } })
+        .catch(function () {});
+    }
   }
 
   // ---------- documentación de la API
