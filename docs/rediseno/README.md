@@ -4,7 +4,8 @@
 > material al tema **Vantage** de Hallmark:
 > - fondo azul-negro y tinta de acero;
 > - Geologica alojada en el sitio;
-> - botones en píldora (lima para la acción principal);
+> - botones en píldora (cobalto eléctrico para la acción principal: es el color de marca, elegido por el dueño en lugar del lima de Vantage; el favicon y el logo también pasan a cobalto);
+> - cada sección en su propia superficie, para que se vea dónde empieza y termina;
 > - marcos con esquinas;
 > - el grafo hecho de puntos, con un barrido;
 > - el estado de cada ficha como una cifra medida, con cronómetro y un corte de puntos de 24 h que marca cuándo empezó la falla.

@@ -13,13 +13,14 @@
 La fuente es `pulso/web/static/tokens.css`.
 
 - Fondo `--bg`, superficies `--surface-1` a `--surface-3`, bordes `--line` y `--line-soft`. `--text` es el texto principal y `--muted` son metadatos.
-- `--signal` lima: solo lo vivo (pulsos, barrido, foco) y la acción principal (botón en píldora). Nunca un estado ni un dato.
-- `--up` verde azulado para funciona (distinto del lima), `--warn` ámbar para degradación, `--down` rojo para caída, `--none` gris para cobertura insuficiente. `--signal` azul para monitoreo o foco. El estado siempre tiene texto y, donde hay símbolo, una forma equivalente.
+- `--signal` **cobalto eléctrico** (color de marca elegido por el dueño): logo, acción principal (botón en píldora), foco y lo que está en vivo (pulsos). Texto en cobalto con `--signal-ink`. Nunca un estado ni un dato.
+- Cada sección es un bloque: superficie `--surface-1`, borde superior de 2 px que la abre (cobalto si es la sección enlazada) y más espacio entre bloques que dentro.
+- `--up` verde azulado para funciona, `--warn` ámbar para degradación, `--down` rojo para caída, `--none` gris para cobertura insuficiente. `--signal` azul para monitoreo o foco. El estado siempre tiene texto y, donde hay símbolo, una forma equivalente.
 - `--font-sans` (Geologica): títulos en 300 con `"SHRP" 100`, texto en 300, cifras en 400 tabular con la unidad (`.u`) en tenue. `--font-mono` apunta a Geologica; `--font-code` es la única monoespaciada, solo para código. La escala de espacios sigue incrementos de 4 px. El contenedor limita el ancho a 1280 px.
 
 ## Componentes
 
-- Botones en píldora: primario lima, secundario de línea fina, terciario solo texto (`btn--quiet`). Entradas con radio de 4 px. Controles foco inmediato y área táctil de al menos 44 px. Habrá una acción primaria por grupo y tendencia a filas divisorias en grupos densos.
+- Botones en píldora: primario cobalto con texto blanco, secundario de línea fina, terciario solo texto (`btn--quiet`). Entradas con radio de 4 px. Controles foco inmediato y área táctil de al menos 44 px. Habrá una acción primaria por grupo y tendencia a filas divisorias en grupos densos.
 - Separar mediciones de isdown, reportes de visitantes y avisos de proveedores con etiquetas textuales. Los vacíos, la antigüedad y los fallos de conexión se comunican junto a la información afectada.
 - Priorizar líneas y gráficas con ejes y unidades, y mantener alternativas de lectura para los SVG. El diagrama de pagos comunica etapas conceptuales y alcance de la evidencia.
 

@@ -1,9 +1,9 @@
-/* isdown · tokens · tema Vantage de Hallmark (por pedido). Siempre oscuro.
-   Contraste sobre --bg: texto 17:1, secundario 11:1, tenue 6,6:1, lima 15:1, verde azulado 10:1,
+/* isdown · tokens · tema Vantage de Hallmark con cobalto eléctrico como marca (por pedido). Siempre oscuro.
+   Contraste sobre --bg: texto 17:1, secundario 11:1, tenue 6,6:1, cobalto 4,6:1 (texto en cobalto: --signal-ink 7:1), verde azulado 10:1,
    ámbar 12:1, rojo 6,3:1 (WCAG AA 4,5:1). */
 :root {
   color-scheme: dark;
-  /* Vantage (por pedido del dueño): suelo azul-negro, tinta de acero, una señal lima para lo vivo y la acción */
+  /* Vantage (por pedido del dueño): suelo azul-negro, tinta de acero; la marca es cobalto eléctrico */
   --bg: oklch(13.5% 0.012 235);
   --surface-1: oklch(17% 0.014 235);
   --surface-2: oklch(21% 0.016 235);
@@ -16,11 +16,12 @@
   --text: oklch(95% 0.006 230);
   --text-2: oklch(82% 0.012 230);
   --muted: oklch(68% 0.016 230);
-  /* señal: lima = en vivo, medido ahora, acción principal. Nunca un estado. */
-  --signal: oklch(89% 0.19 126);
-  --signal-hi: oklch(93% 0.17 126);
-  --on-signal: oklch(19% 0.04 126);
-  --signal-wash: oklch(22% 0.05 126);
+  /* marca: cobalto eléctrico (elegido por el dueño). Acción principal, logo, foco y lo que está en vivo. Nunca un estado. */
+  --signal: oklch(60% 0.215 263);
+  --signal-hi: oklch(66% 0.19 263);
+  --on-signal: oklch(99% 0.003 263);
+  --signal-wash: oklch(22% 0.07 263);
+  --signal-ink: oklch(72% 0.15 263);
   /* estados: el color solo dice estado, siempre con su palabra y su forma */
   --up: oklch(79% 0.1 175);
   --warn: oklch(84% 0.15 78);
@@ -31,7 +32,7 @@
   --warn-wash: oklch(21% 0.04 78);
   --down-wash: oklch(20% 0.05 25);
   --on-light: oklch(16% 0.012 235);
-  --focus: oklch(89% 0.19 126);
+  --focus: oklch(72% 0.15 263);
   /* nube de puntos */
   --point-lo: oklch(42% 0.04 245); --point-mid: oklch(70% 0.04 232); --point-hi: oklch(96% 0.02 215);
 

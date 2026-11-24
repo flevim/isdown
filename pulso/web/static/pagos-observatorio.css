@@ -82,7 +82,7 @@
 }
 .pago-flujo details[open] > summary::after { transform: translateY(.12rem) rotate(225deg); }
 .pago-flujo__icono { inline-size: 20px; block-size: 20px; color: var(--none); stroke: currentColor; stroke-width: 1.4; stroke-linejoin: round; stroke-linecap: round; }
-.pago-flujo__paso--cubierto .pago-flujo__icono { color: var(--signal); }
+.pago-flujo__paso--cubierto .pago-flujo__icono { color: var(--signal-ink); }
 .pago-flujo summary strong { display: block; font-size: var(--text-sm); line-height: 1.25; }
 .pago-flujo summary small { display: block; color: var(--muted); font-size: var(--text-xs); line-height: 1.35; }
 .pago-flujo__detalle { border-block-start: var(--hair) solid var(--line-soft); padding: var(--space-sm); color: var(--text-2); font-size: var(--text-sm); }

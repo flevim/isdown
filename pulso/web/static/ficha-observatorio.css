@@ -9,7 +9,12 @@
 .ficha__secciones { display: flex; flex-wrap: wrap; gap: 0 var(--space-lg); padding: 0; margin-block: var(--space-lg) var(--space-md); border-block-end: var(--hair) solid var(--line); }
 .ficha__secciones a { display: inline-flex; align-items: center; min-height: 44px; color: var(--text-2); text-decoration: none; font-size: var(--text-sm); }
 .ficha__secciones a:hover { color: var(--text); text-decoration: underline; }
-.ficha__seccion { margin-block-start: var(--space-xl); padding-block-start: var(--space-md); border-block-start: var(--hair) solid var(--line); min-width: 0; }
+/* Cada sección es un bloque propio: superficie un escalón sobre el fondo, borde superior que la abre
+   y más espacio entre bloques que dentro de ellos. La sección enlazada desde el índice se marca en cobalto. */
+.ficha__seccion { margin-block-start: var(--space-lg); padding: var(--space-lg); background: var(--surface-1); border-block-start: 2px solid var(--line-2); border-radius: 0 0 var(--radius-surface) var(--radius-surface); min-width: 0; scroll-margin-top: 6rem; }
+.ficha__seccion:target, .ficha__seccion:has(:target) { border-block-start-color: var(--signal); }
+.ficha__seccion .chart, .ficha__seccion .historico__lienzo { background: transparent; }
+.ficha__seccion tbody tr:last-child :is(td, th) { border-block-end: 0; }
 .ficha__seccion > h2, .ficha__subcabecera h2 { margin-block-end: var(--space-xs); }
 .ficha__seccion h2 { scroll-margin-top: 8rem; }
 .ficha__subcabecera { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: var(--space-sm); }
@@ -129,6 +134,7 @@
   .ficha-incidente__evidencia { gap: 0; }
 }
 @media (max-width: 38rem) {
+  .ficha__seccion { padding: var(--space-md); }
   .ficha .answer > :is(.answer__plate, .answer__report) { padding: var(--space-md); }
   .ficha .choices .btn { padding-inline: var(--space-sm); }
   .historico__control { grid-template-columns: minmax(0, 1fr); }

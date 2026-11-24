@@ -36,7 +36,7 @@
 .directorio .directorio__resultados { margin-inline-end: auto; align-self: center; }
 .directorio .directorio__resultados .figure { margin-inline-start: var(--space-2xs); font-family: var(--font-mono); color: var(--text); }
 .directorio .directorio__controles :is(.btn, select) { min-height: 44px; }
-.directorio button[aria-pressed="true"] { border-color: var(--signal); color: var(--signal); background: var(--signal-wash); }
+.directorio button[aria-pressed="true"] { border-color: var(--signal); color: var(--signal-ink); background: var(--signal-wash); }
 .directorio .directorio__indice > summary { cursor: pointer; gap: var(--space-xs); }
 .directorio .directorio__indice > summary::after { content: ''; width: .42em; height: .42em; border: solid currentColor; border-width: 0 1px 1px 0; transform: rotate(45deg); }
 .directorio .directorio__indice[open] > summary::after { transform: rotate(225deg); }

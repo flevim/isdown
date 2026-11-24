@@ -18,7 +18,7 @@
 .slab { position: sticky; inset-block-start: 0; z-index: var(--z-nav); background: var(--bg); border-block-end: var(--hair) solid var(--line); }
 .slab__inner { display: flex; align-items: center; gap: var(--space-lg); min-height: 64px; }
 .wordmark { display: inline-flex; align-items: center; gap: var(--space-xs); flex: none; color: var(--text); font-weight: 400; font-size: var(--text-lg); letter-spacing: var(--tracking-head); text-decoration: none; }
-.wordmark__mark { width: 1.9em; height: 1.35em; stroke: var(--signal); stroke-width: 5; fill: none; stroke-linejoin: round; }
+.wordmark__mark { width: 1.9em; height: 1.35em; stroke: var(--signal-hi); stroke-width: 5; fill: none; stroke-linejoin: round; }
 .slab__links { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-md); margin-inline-start: auto; }
 .slab__links a, .thumbbar a { display: inline-flex; align-items: center; min-height: 44px; color: var(--muted); font-size: var(--text-sm); font-weight: 400; text-decoration: none; white-space: nowrap; }
 .slab__links a:hover, .slab__links a[aria-current], .thumbbar a[aria-current] { color: var(--text); }
@@ -225,7 +225,7 @@ td.state .st { white-space: nowrap; }
   .admin-filter { grid-template-columns: minmax(0, 1fr); }
 }
 
-/* Acciones de una ficha: una píldora lima, una de línea y el resto como texto */
+/* Acciones de una ficha: una píldora cobalto, una de línea y el resto como texto */
 .acciones { gap: var(--space-xs); }
 .acciones__menores { display: inline-flex; flex-wrap: wrap; gap: 0; }
 .acciones > .meta { flex-basis: 100%; }
