@@ -6,7 +6,8 @@
 
   function refresh() {
     var nodes = document.querySelectorAll("[data-slug]");
-    if (!nodes.length) return;
+    var chip = document.querySelector("[data-barra]");
+    if (!nodes.length && !chip) return;
     var graph = document.querySelectorAll("[data-nodo]");
     var slugs = Array.from(graph, function (node) { return node.getAttribute("data-slug"); });
     var url = "/api/estado" + (slugs.length ? "?" + new URLSearchParams({ red: slugs.join(",") }) : "");
@@ -46,6 +47,7 @@
           }
         });
         contar(data.servicios);
+        pintarBarra(data.servicios);
         stamp(data.generado);
         document.body.classList.remove("sin-conexion");
         document.dispatchEvent(new CustomEvent("isdown:estado", { detail: data }));
@@ -79,6 +81,21 @@
       }
     });
   }
+  // Estado en la barra superior: se mantiene al día con la misma lectura que la portada.
+  function pintarBarra(servicios) {
+    var chip = document.querySelector("[data-barra]");
+    if (!chip) return;
+    var caidos = 0, problemas = 0;
+    servicios.forEach(function (x) { if (x.estado === "caido") caidos++; else if (x.estado === "problemas" || x.estado === "degradado") problemas++; });
+    var partes = [];
+    if (caidos) partes.push(caidos + (caidos === 1 ? " caído" : " caídos"));
+    if (problemas) partes.push(problemas + " con problemas");
+    var tono = caidos ? "down" : problemas ? "warn" : "up";
+    chip.className = "slab__estado slab__estado--" + tono;
+    chip.setAttribute("href", partes.length ? "/incidentes" : "/");
+    chip.querySelector("[data-barra-texto]").textContent = partes.length ? partes.join(", ") : "Todo funciona";
+  }
+
   // Hora de la última actualización, junto al botón "Actualizar" (que recarga la página).
   function stamp(generated) {
     if (!generated) return;
@@ -509,4 +526,12 @@
   }
   setInterval(avanzar, 30000);
   document.addEventListener("visibilitychange", avanzar);
+
+  // Menús «Más»: se cierran al tocar fuera o con Escape.
+  var menus = document.querySelectorAll("[data-mas]");
+  document.addEventListener("click", function (ev) { menus.forEach(function (m) { if (m.open && !m.contains(ev.target)) m.open = false; }); });
+  document.addEventListener("keydown", function (ev) {
+    if (ev.key !== "Escape") return;
+    menus.forEach(function (m) { if (m.open) { m.open = false; var r = m.querySelector("summary"); if (r) r.focus(); } });
+  });
 })();

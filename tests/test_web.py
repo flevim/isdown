@@ -275,12 +275,14 @@ def test_404_sugiere_parecidos(client):
 
 def test_portada_ahora_y_lista_en_servicios(client):
     html = client.get("/").text
-    for texto in ("Fallando ahora", "Mi radar", "Más reportados en la última hora", "Todos los servicios (", "/s/github", "data-filtro-pais"):
+    for texto in ("Fallando ahora", "Mi radar", "Explorar los", "Widgets para tu sitio", "Ver el directorio con filtros"):
         assert texto in html
-    assert 'href="#directorio"' in html and 'data-vista-previa="4"' in html
-    assert 'href="#cat-bancos"' in html and 'data-directorio-resto' in html
+    # La portada trae solo un índice por categoría; el directorio completo con filtros vive en /servicios.
+    assert 'href="/servicios#cat-bancos"' in html and 'data-directorio-resto' not in html and "data-filtro-pais" not in html
+    assert "Más reportados en la última hora" not in html  # sin reportes, esa sección no aparece
     lista = client.get("/servicios").text
     assert "Todos los servicios" in lista and "/s/github" in lista
+    assert 'id="cat-bancos"' in lista and 'name="pais"' in lista and 'name="estado"' in lista and 'data-vista-previa="4"' in lista
     busqueda = client.get("/servicios?q=whatsapp").text
     assert "/s/whatsapp" in busqueda and "data-directorio-resto" not in busqueda
 

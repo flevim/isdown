@@ -100,3 +100,16 @@
     history.replaceState(null, "", "#reportar");
   });
 })();
+
+// Un enlace interno a una sección con bloques plegados los abre (Mediciones, Reportes).
+(function () {
+  "use strict";
+  function abrir() {
+    var destino = location.hash && document.getElementById(location.hash.slice(1));
+    if (!destino) return;
+    var seccion = destino.closest("section") || destino;
+    seccion.querySelectorAll("details.plegable").forEach(function (d) { d.open = true; });
+  }
+  window.addEventListener("hashchange", abrir);
+  abrir();
+})();

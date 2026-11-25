@@ -24,7 +24,7 @@ from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from .. import alerta, avisos, catalog, geo, incidentes as tiempos, salud
+from .. import alerta, avisos, barra, catalog, geo, incidentes as tiempos, salud
 from ..config import get_settings
 from ..db import aware, create_all, get_db, session_scope, utcnow
 from .. import buscar, sondas, pagos, regiones_cl, reportes
@@ -79,7 +79,7 @@ def official_url(spec: str | None) -> str | None:
 
 
 templates.env.globals.update(LABELS=LABELS, COUNTRY=COUNTRY, provider_name=provider_name,
-                             alerta_global=alerta.actual, estado_datos=salud.actual, official_url=official_url,
+                             alerta_global=alerta.actual, estado_datos=salud.actual, barra_estado=barra.actual, official_url=official_url,
                              duracion_incidente=tiempos.duracion, recuperacion_incidente=tiempos.recuperacion,
                              PUBLIC_URL=get_settings().public_url.rstrip("/"))
 templates.env.globals.update(reciente=lambda v: reciente(v), tono_aviso=lambda a: tono_aviso(a))

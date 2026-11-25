@@ -35,12 +35,11 @@
       <p class="meta">{{ regions|length }} {{ 'ubicación' if regions|length == 1 else 'ubicaciones' }} midiendo. <span data-actualizado>Consultado a las {{ hora }} (Chile).</span></p>
       <p class="meta" data-resumen-cambio role="status" hidden>Cambió el estado de uno o más servicios. Actualiza el resumen para ver el detalle.</p>
       <a href="" class="btn btn--quiet" data-actualizar>Actualizar</a>
-      <a href="#directorio" class="btn btn--quiet">Ir al directorio</a>
     </div>
   </div>
 
   <figure class="red ticks" data-red aria-labelledby="red-titulo">
-    <figcaption class="red__titulo" id="red-titulo"><span>Red de monitoreo</span><span class="figure">{{ red.nodos|length }} servicios{% if red.priorizados %}, {{ red.priorizados|length }} sumados por tener problemas{% endif %}{% if red.fuera %}. <a href="#h-fallando">{{ red.fuera }} más en «Fallando ahora»</a>{% endif %}</span></figcaption>
+    <figcaption class="red__titulo" id="red-titulo"><span>Red de monitoreo</span><span class="figure">{{ red.nodos|length }} servicios{% if red.priorizados %}, {{ red.priorizados|length }} sumados por tener problemas{% endif %}{% if red.fuera %}. <a href="#h-fallando">Hay {{ red.fuera }} más en la lista de fallas</a>{% endif %}</span></figcaption>
     <div class="red__lienzo">
       <svg class="red__svg" viewBox="0 0 640 640" role="group" aria-label="Grafo de servicios clave con su estado actual">
         <defs>
@@ -93,7 +92,7 @@
     <div class="red__ficha" data-red-ficha role="status" hidden></div>
     <div class="red__leyenda">
       <p>{{ glifo('operativo') }}Funciona</p><p>{{ glifo('problemas') }}Lento o con problemas</p><p>{{ glifo('caido') }}Caído</p><p>{{ glifo('desconocido') }}Sin datos</p>
-      <p class="red__nota">Los pulsos ilustran la actividad de monitoreo. {% if red.enlaces %}Las líneas punteadas indican dependencias detectadas. {% endif %}El anillo central muestra la proporción por estado.</p>
+      <p class="red__nota">Cada pulso es una ronda de medición.{% if red.enlaces %} Las líneas punteadas son dependencias detectadas.{% endif %}</p>
     </div>
     <details class="red__alternativa"><summary>Consultar servicios de la red como lista</summary>
       <ul class="red__lista" aria-label="Servicios del grafo y su estado">
@@ -107,7 +106,6 @@
 <section class="ahora" aria-labelledby="h-fallando">
   <div class="ahora__cabeza">
     <h2 id="h-fallando" class="label">Fallando ahora</h2>
-    <p class="meta fuentes-leyenda"><span class="fuente fuente--medicion">Medición isdown</span> <span class="fuente fuente--reportes">Reportes de personas</span> <span class="fuente fuente--oficial">Fuente oficial</span></p>
   </div>
   {% if fallando %}
   <ol class="feed">
@@ -117,10 +115,8 @@
       <div class="feed__estado">{{ state_text(state) }}<span class="meta">desde <time datetime="{{ f.st.since|iso }}" data-hace>{{ f.st.since|hace }}</time></span></div>
       <h3 class="feed__nombre"><a href="/s/{{ f.svc.slug }}">{{ f.svc.name }}</a></h3>
       <div class="feed__evidencia">
-        {% if f.st.cause_provider %}<p class="fuente fuente--medicion">Posible causa: {{ provider_name(f.st.cause_provider) }}.</p>
-        {% elif f.st.reasons %}<p class="fuente fuente--medicion">{{ f.st.reasons[0]|publico }}</p>{% endif %}
-        {% if f.reportes %}<p class="fuente fuente--reportes">{{ f.reportes }} reporte{{ 's' if f.reportes != 1 }} en la última hora{% if f.mayoria %}; la mayoría dice «{{ f.mayoria }}»{% endif %}.</p>{% endif %}
-        {% if f.dependen %}<p class="meta"><a href="/s/{{ f.svc.slug }}#h-dependen">Efecto dominó: {{ f.dependen }} servicios dependen de él{% if f.dependen_mal %}, {{ f.dependen_mal }} con problemas{% endif %}</a></p>{% endif %}
+        <p>{% if f.st.cause_provider %}Posible causa: {{ provider_name(f.st.cause_provider) }}.{% elif f.st.reasons %}{{ f.st.reasons[0]|publico }}{% endif %}{% if f.reportes %} {{ f.reportes }} reporte{{ 's' if f.reportes != 1 }} en la última hora{% if f.mayoria %}, sobre todo «{{ f.mayoria }}»{% endif %}.{% endif %}</p>
+        {% if f.dependen %}<p class="meta"><a href="/s/{{ f.svc.slug }}#h-dependen">{{ f.dependen }} servicios dependen de él{% if f.dependen_mal %}, {{ f.dependen_mal }} con problemas{% endif %}</a></p>{% endif %}
       </div>
     </li>
     {% endfor %}
@@ -167,41 +163,50 @@
   <a class="btn" href="/pagos/chile">Ver el flujo de pago</a>
 </aside>
 
-<div class="grid-3 ahora-bottom">
-  <section aria-labelledby="h-mios" id="mis-servicios">
-    <h2 id="h-mios" class="label">Mi radar</h2>
-    <div class="card-list" data-mis-servicios>
-      <p class="meta">Agrega los servicios que usas y revisa su estado desde un solo lugar. Se guardan solo en este navegador.</p>
-    </div>
-    <p class="meta"><a href="/mi-radar">Abrir Mi radar</a></p>
-  </section>
+{% if top_reportados or mapa.total %}
+<div class="ahora-bottom">
+  {% if top_reportados %}
   <section aria-labelledby="h-top">
     <h2 id="h-top" class="label">Más reportados en la última hora</h2>
-    <div class="card-list">
-      {% if top_reportados %}
-      {% set tope = top_reportados[0][2] %}
-      <ol class="ranking">
-        {% for svc, st, n in top_reportados %}
-        <li class="row-{{ st.state if st else 'desconocido' }}" data-slug="{{ svc.slug }}"><a href="/s/{{ svc.slug }}">{{ svc.name }}</a><svg class="ranking__barra" viewBox="0 0 100 6" preserveAspectRatio="none" aria-hidden="true"><rect class="ranking__fondo" width="100" height="6"/><rect width="{{ '%.1f'|format(100 * n / tope) }}" height="6"/></svg><span class="figure">{{ n }}</span></li>
-        {% endfor %}
-      </ol>
-      {% else %}
-      <p class="meta">Nadie ha reportado problemas en la última hora.</p>
-      {% endif %}
-    </div>
+    {% set tope = top_reportados[0][2] %}
+    <ol class="ranking">
+      {% for svc, st, n in top_reportados %}
+      <li class="row-{{ st.state if st else 'desconocido' }}" data-slug="{{ svc.slug }}"><a href="/s/{{ svc.slug }}">{{ svc.name }}</a><svg class="ranking__barra" viewBox="0 0 100 6" preserveAspectRatio="none" aria-hidden="true"><rect class="ranking__fondo" width="100" height="6"/><rect width="{{ '%.1f'|format(100 * n / tope) }}" height="6"/></svg><span class="figure">{{ n }}</span></li>
+      {% endfor %}
+    </ol>
   </section>
+  {% endif %}
+  {% if mapa.total %}
   <section aria-labelledby="h-mapa">
     <h2 id="h-mapa" class="label">Dónde reportan en Chile</h2>
-    {{ mapa_cl(mapa, "Reportes por región de Chile en la última hora") }}
+    <details class="plegable">
+      <summary>{{ mapa.total }} reporte{{ 's' if mapa.total != 1 }} en la última hora, por región</summary>
+      {{ mapa_cl(mapa, "Reportes por región de Chile en la última hora") }}
+    </details>
   </section>
+  {% endif %}
 </div>
+{% endif %}
 
-<section class="all" id="directorio" aria-labelledby="h-todos">
-  <h2 id="h-todos" class="label">Todos los servicios (<span data-directorio-total aria-live="polite">{{ total }}</span>)</h2>
-  <p class="all__movil"><a class="btn" href="/servicios">Ver los {{ total }} servicios, con filtros</a></p>
-  <div class="all__completo">
-  {% set filtro_directorio = true %}
-  {% include "_board.html" %}
+<section class="explorar" id="directorio" aria-labelledby="h-todos">
+  <div class="ahora__cabeza">
+    <h2 id="h-todos" class="label">Explorar los {{ total }} servicios</h2>
+    <a href="/servicios">Ver el directorio con filtros</a>
+  </div>
+  <ul class="categorias">
+    {% for cat, filas in cats %}<li><a href="/servicios#{{ cat|slug_id }}"><span>{{ cat }}</span><span class="num">{{ filas|length }}</span></a></li>{% endfor %}
+  </ul>
+</section>
+
+<section class="atajos" aria-label="Más herramientas">
+  <div id="mis-servicios">
+    <h2>Mi radar</h2>
+    <div class="card-list" data-mis-servicios></div>
+    <p>Sigue solo los servicios que usas. Se guardan en este navegador, sin cuenta. <a href="/mi-radar">Abrir Mi radar</a></p>
+  </div>
+  <div>
+    <h2>Widgets para tu sitio</h2>
+    <p>Muestra el estado de un servicio, tu stack o los pagos en Chile en tu tienda o sitio, con el color de tu marca. <a href="/widgets">Armar un widget</a></p>
   </div>
 </section>
 {% endblock %}

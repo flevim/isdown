@@ -171,3 +171,27 @@
 :is(.pagos-portada--problemas, .pagos-portada--grave) { background: color-mix(in oklab, var(--tono) 28%, var(--surface-1)); border-block: 0; box-shadow: inset 4px 0 var(--tono); }
 :is(.pagos-portada--problemas, .pagos-portada--grave) h2 { color: var(--text); }
 .pagos-portada--grave .pago-veredicto { color: var(--text); }
+
+/* Portada más liviana: el directorio completo vive en /servicios; aquí solo un índice por categoría */
+.ahora-bottom { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 22rem), 1fr)); gap: var(--space-lg); }
+.explorar { margin-block-start: var(--space-xl); padding: var(--space-lg); background: var(--surface-1); border-block-start: 2px solid var(--line-2); border-radius: 0 0 var(--radius-surface) var(--radius-surface); }
+.explorar .ahora__cabeza { margin-block-end: var(--space-sm); }
+.explorar .label { margin: 0; }
+.categorias { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(13.5rem, 1fr)); gap: 0 var(--space-lg); }
+.categorias a { display: flex; justify-content: space-between; align-items: baseline; gap: var(--space-sm); min-height: 44px; padding-block: var(--space-xs); border-block-end: var(--hair) solid var(--line-soft); text-decoration: none; color: var(--text-2); font-size: var(--text-sm); }
+.categorias a:hover { color: var(--text); background: var(--surface-2); }
+.categorias .num { color: var(--muted); }
+.atajos { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 22rem), 1fr)); gap: var(--space-lg); margin-block-start: var(--space-xl); padding-block-start: var(--space-md); border-block-start: var(--hair) solid var(--line); }
+.atajos h2 { font-size: var(--text-md); font-weight: 400; margin-block-end: var(--space-2xs); }
+.atajos p { color: var(--text-2); font-size: var(--text-sm); }
+.atajos a { color: var(--text); }
+.atajos .card-list:empty { display: none; }
+.atajos .mine { margin-block-end: var(--space-xs); }
+.feed__evidencia p { color: var(--text-2); }
+.feed__evidencia .meta { color: var(--muted); }
+.observatorio .refresh { flex-wrap: nowrap; align-items: baseline; }
+.observatorio .refresh .btn--quiet { min-height: 32px; padding-inline: var(--space-xs); text-decoration: underline; text-underline-offset: .25em; }
+@media (max-width: 40rem) {
+  .categorias { grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: var(--space-md); }
+  .explorar { padding: var(--space-md); }
+}

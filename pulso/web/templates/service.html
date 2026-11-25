@@ -130,6 +130,9 @@
       <figcaption class="axis"><span>Hace 24 h</span><span>Ahora</span></figcaption>
     </figure>
   {% else %}<p class="meta">Sin reportes de visitantes en este período.</p>{% endif %}
+  {% if mapa.total or places %}
+  <details class="plegable">
+    <summary>Dónde reportan{% if mapa.total %} ({{ mapa.total }} desde Chile en la última hora){% endif %}</summary>
   {% if mapa.total %}
   <h3 class="panel-sub">Dónde reportan en Chile (última hora)</h3>
   {{ mapa_cl(mapa, "Reportes de " ~ svc.name ~ " por región de Chile") }}
@@ -144,11 +147,15 @@
   </div>
   <p class="meta">Ubicación aproximada según la conexión, calculada al momento del reporte; no guardamos la IP.{% if geo_source == 'dbip' %} Geolocalización: <a href="https://db-ip.com" rel="noopener">IP Geolocation by DB-IP</a>.{% endif %}</p>
   {% endif %}
+  </details>
+  {% endif %}
 </section>
 
 <section class="panel ficha__seccion" aria-labelledby="h-mediciones">
   <h2 id="h-mediciones">Mediciones de isdown</h2>
   {% if st and st.regions %}
+  <details class="plegable">
+    <summary>Ver las mediciones por ubicación</summary>
   <div class="table-wrap">
   <table>
     <thead><tr><th scope="col">Ubicación</th><th scope="col">Detalle</th><th scope="col" class="num">Respuesta</th><th scope="col" class="state">Estado</th></tr></thead>
@@ -157,6 +164,7 @@
     {% endfor %}</tbody>
   </table>
   </div>
+  </details>
   {% else %}<p class="meta">Aún no hay mediciones.</p>{% endif %}
   <p class="meta">Cada ubicación abre <a href="{{ svc.url }}" rel="nofollow noopener" target="_blank">{{ svc.url }}</a> una vez por minuto.</p>
 </section>
@@ -238,6 +246,7 @@
 </section>
 {% endif %}
 
+{% if deps %}
 <section class="panel ficha__seccion" aria-labelledby="h-deps">
   <h2 id="h-deps">De qué depende {{ svc.name }}</h2>
   {% if deps %}
@@ -250,6 +259,7 @@
   <p class="meta">Si uno de estos proveedores falla, {{ svc.name }} puede fallar también.</p>
   {% else %}<p class="meta">Aún no identificamos sus proveedores.</p>{% endif %}
 </section>
+{% endif %}
 
 {% if dependents %}
 {% set malos = dependents_bad %}{% set buenos = dependents_ok %}
@@ -262,8 +272,9 @@
     <h3 class="domino__group">Con problemas ahora ({{ malos|length }})</h3>
     <ul>{% for d, dst, kind in malos %}<li class="row-{{ dst.state }}" data-slug="{{ d.slug }}"><a href="/s/{{ d.slug }}">{{ d.name }}</a><span class="meta">{{ kind }}</span>{{ state_text(dst.state) }}</li>{% endfor %}</ul>
     {% endif %}
-    <h3 class="domino__group">{{ 'Funcionan' if malos else 'Todos funcionan' }} ({{ buenos|length }})</h3>
+    {% if buenos|length > 6 %}<details class="plegable plegable--lista"><summary>{{ 'Funcionan' if malos else 'Todos funcionan' }} ({{ buenos|length }})</summary>{% else %}<h3 class="domino__group">{{ 'Funcionan' if malos else 'Todos funcionan' }} ({{ buenos|length }})</h3>{% endif %}
     <ul class="domino__ok">{% for d, dst, kind in buenos %}<li class="row-{{ dst.state if dst else 'desconocido' }}" data-slug="{{ d.slug }}"><a href="/s/{{ d.slug }}">{{ d.name }}</a><span class="meta">{{ kind }}</span>{{ state_text(dst.state if dst else 'desconocido') }}</li>{% endfor %}</ul>
+    {% if buenos|length > 6 %}</details>{% endif %}
   </div>
 </section>
 {% endif %}

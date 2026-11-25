@@ -89,7 +89,7 @@ def test_red_prioriza_lo_que_falla(client):
     html = client.get("/").text
     assert html.count("data-nodo") <= MAX_NODOS
     assert f'data-slug="{otros[0]}" data-nodo' in html  # el caído sigue primero
-    assert "más en «Fallando ahora»" in html
+    assert "más en la lista de fallas" in html
 
 
 def test_estado_de_la_ficha_no_es_gigante():
@@ -180,3 +180,29 @@ def test_pagos_con_problemas_se_destacan(client, estado, clase):
 def test_pagos_sin_problemas_quedan_igual(client):
     portada = client.get("/").text
     assert "pagos-portada--" not in portada and "Estado de pagos en Chile" in portada
+
+
+def test_barra_superior_muestra_lo_importante(client):
+    html = client.get("/").text
+    for enlace in ('href="/pagos/chile"', 'href="/servicios"', 'href="/incidentes"', 'href="/widgets"'):
+        assert enlace in html.split('aria-label="Principal"')[1].split("</nav>")[0]
+    menu = html.split("data-mas")[1].split("</details>")[0]
+    assert all(x in menu for x in ("/mi-radar", "/metodologia", "/desarrolladores", "/terminos"))
+
+
+def test_barra_cuenta_caidos_y_problemas(client):
+    from pulso import barra
+    _estado("github", "caido")
+    _estado("whatsapp", "problemas")
+    r = barra.calcular()
+    assert r["caidos"] == 1 and r["problemas"] == 1 and r["tono"] == "down"
+    assert r["texto"] == "1 caído, 1 con problemas" and r["url"] == "/incidentes"
+    assert barra.texto(0, 0) == "Todo funciona" and barra.texto(3, 0) == "3 caídos" and barra.texto(0, 4) == "4 con problemas"
+
+
+def test_barra_ignora_estados_viejos(client):
+    from pulso import barra
+    with session_scope() as db:
+        svc = db.query(Service).filter_by(slug="github").one()
+        db.add(ServiceState(service_id=svc.id, state="caido", updated_at=utcnow() - timedelta(minutes=30)))
+    assert barra.calcular() is None  # sin estados recientes no se afirma nada

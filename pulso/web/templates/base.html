@@ -23,29 +23,43 @@
   {% block scripts %}{% endblock %}
 </head>
 <body>
+  {% from "_state.html" import glifo %}
   <a class="saltar" href="#contenido">Saltar al contenido</a>
   {% set path = request.url.path %}
+  {% set datos = estado_datos() %}
   {% set alerta = alerta_global() %}
+  {# En la portada el estado ya es el titular y las cifras: aquí no se repite #}
+  {% set resumen_barra = barra_estado() if (not datos and path != '/') else none %}
   <header class="slab">
     <div class="container slab__inner">
       <a href="/" class="wordmark" aria-label="isdown, inicio"><svg class="wordmark__mark" viewBox="0 0 72 48" aria-hidden="true" focusable="false"><polyline points="2,18 22,18 29,6 38,32 45,18 55,18 62,40"/></svg>isdown</a>
-      {% if path != '/' %}
-      <form class="slab-search" action="/servicios" method="get" role="search">
-        <label for="q-top" class="visually-hidden">Buscar otro servicio</label>
-        <input id="q-top" name="q" type="search" placeholder="Buscar otro servicio" autocomplete="off">
-        <button type="submit" class="btn btn--primary">Buscar</button>
-      </form>
-      {% endif %}
       <nav class="slab__links" aria-label="Principal">
         <a href="/" {% if path == '/' %}aria-current="page"{% endif %}>Ahora</a>
         <a href="/pagos/chile" {% if path == '/pagos/chile' %}aria-current="page"{% endif %}>Pagos en Chile</a>
         <a href="/servicios" {% if path == '/servicios' %}aria-current="page"{% endif %}>Servicios</a>
         <a href="/incidentes" {% if path == '/incidentes' %}aria-current="page"{% endif %}>Incidentes</a>
-        <a href="/mi-radar" {% if path == '/mi-radar' %}aria-current="page"{% endif %}>Mi radar</a>
-        <a href="/metodologia" {% if path == '/metodologia' %}aria-current="page"{% endif %}>Cómo funciona</a>
+        <a href="/widgets" {% if path == '/widgets' %}aria-current="page"{% endif %}>Widgets</a>
       </nav>
+      {% if resumen_barra %}
+      <a class="slab__estado slab__estado--{{ resumen_barra.tono }}" href="{{ resumen_barra.url }}" data-barra aria-live="polite">{{ glifo({'up': 'operativo', 'warn': 'problemas', 'down': 'caido'}[resumen_barra.tono]) }}<span data-barra-texto>{{ resumen_barra.texto }}</span></a>
+      {% endif %}
+      {% if path != '/' %}
+      <form class="slab-search" action="/servicios" method="get" role="search">
+        <label for="q-top" class="visually-hidden">Buscar otro servicio</label>
+        <input id="q-top" name="q" type="search" placeholder="Buscar servicio" autocomplete="off">
+        <button type="submit" class="btn btn--primary">Buscar</button>
+      </form>
+      {% endif %}
+      <details class="mas" data-mas>
+        <summary>Más</summary>
+        <nav aria-label="Más secciones">
+          <a href="/mi-radar" {% if path == '/mi-radar' %}aria-current="page"{% endif %}>Mi radar</a>
+          <a href="/metodologia" {% if path == '/metodologia' %}aria-current="page"{% endif %}>Cómo funciona</a>
+          <a href="/desarrolladores" {% if path == '/desarrolladores' %}aria-current="page"{% endif %}>API para desarrolladores</a>
+          <a href="/terminos" {% if path == '/terminos' %}aria-current="page"{% endif %}>Términos y contacto</a>
+        </nav>
+      </details>
     </div>
-    {% set datos = estado_datos() %}
     {% if datos %}<div class="stale" role="status"><div class="container"><p>{{ datos.texto }}</p></div></div>{% endif %}
     <div id="alerta-global" class="alarm" role="status" {% if not alerta %}hidden{% endif %}>
       <div class="container">
@@ -72,8 +86,17 @@
     <a href="/" {% if path == '/' %}aria-current="page"{% endif %}>Ahora</a>
     <a href="{{ '/#q' if path == '/' else '#q-top' }}" data-focus="{{ 'q' if path == '/' else 'q-top' }}">Buscar</a>
     <a href="/pagos/chile" {% if path == '/pagos/chile' %}aria-current="page"{% endif %}>Pagos</a>
-    <a href="/mi-radar" {% if path == '/mi-radar' %}aria-current="page"{% endif %}>Radar</a>
     <a href="/incidentes" {% if path == '/incidentes' %}aria-current="page"{% endif %}>Incidentes</a>
+    <details class="mas" data-mas>
+      <summary>Más</summary>
+      <nav aria-label="Más secciones">
+        <a href="/widgets">Widgets para tu sitio</a>
+        <a href="/mi-radar">Mi radar</a>
+        <a href="/metodologia">Cómo funciona</a>
+        <a href="/desarrolladores">API para desarrolladores</a>
+        <a href="/terminos">Términos y contacto</a>
+      </nav>
+    </details>
   </nav>
 </body>
 </html>
