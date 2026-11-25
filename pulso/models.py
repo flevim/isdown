@@ -188,6 +188,14 @@ class TelegramDelivery(Base):
     retry_at: Mapped[datetime | None] = mapped_column(TZ, nullable=True)
 
 
+class OperatorNotice(Base):
+    """Aviso al operador por una caída visible que aún no cumple la regla de alertas públicas."""
+    __tablename__ = "operator_notices"
+    incident_id: Mapped[int] = mapped_column(ForeignKey("incidents.id", ondelete="CASCADE"), primary_key=True)
+    opened_at: Mapped[datetime | None] = mapped_column(TZ, nullable=True)
+    closed_at: Mapped[datetime | None] = mapped_column(TZ, nullable=True)
+
+
 class Correction(Base):
     __tablename__ = "corrections"
     id: Mapped[int] = mapped_column(Integer, primary_key=True)

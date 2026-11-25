@@ -13,7 +13,8 @@ from sqlalchemy.orm import Session
 from .config import get_settings
 from .db import aware, session_scope, utcnow
 from .incidentes import duracion
-from .models import Incident, SchedulerRun, Service, TelegramChat, TelegramDelivery, TelegramFollow, TelegramLink
+from .models import (Incident, OperatorNotice, SchedulerRun, Service, ServiceState, TelegramChat, TelegramDelivery,
+                     TelegramFollow, TelegramLink)
 from .pagos import PROVEEDORES
 
 log = logging.getLogger(__name__)
@@ -288,6 +289,58 @@ def _deliver(s: Session, now: datetime, responses: dict[str, str], username: str
     return sent
 
 
+MAX_OPERADOR_POR_CICLO = 5
+
+
+def _operador(s: Session, now: datetime) -> int:
+    """Caídas visibles en la página que no llegaron a la regla de alertas públicas: solo al operador.
+
+    Se avisa una vez cuando el servicio lleva `operator_alert_minutes` caído y otra cuando vuelve.
+    Si la caída luego se confirma, el aviso público ya llega al operador y aquí no se repite el cierre."""
+    cfg = get_settings()
+    chat = cfg.telegram_chat_id
+    if not chat or cfg.operator_alert_minutes <= 0:
+        return 0
+    base = cfg.public_url.rstrip("/")
+    limite = now - timedelta(minutes=cfg.operator_alert_minutes)
+    enviados = 0
+    # Aperturas: incidente abierto, el servicio sigue «caído», sin confirmar y sin aviso previo.
+    abiertos = s.execute(
+        select(Incident, Service, ServiceState).join(Service, Service.id == Incident.service_id)
+        .join(ServiceState, ServiceState.service_id == Incident.service_id)
+        .outerjoin(OperatorNotice, OperatorNotice.incident_id == Incident.id)
+        .where(Incident.ended_at.is_(None), Incident.recovered_at.is_(None), Incident.alert_ready_at.is_(None),
+               Incident.started_at <= limite, Incident.scope.is_(None), Service.active.is_(True),
+               ServiceState.state == "caido", ServiceState.updated_at >= now - timedelta(minutes=5),
+               OperatorNotice.incident_id.is_(None))
+        .order_by(Incident.started_at).limit(MAX_OPERADOR_POR_CICLO)).all()
+    for inc, svc, _st in abiertos:
+        minutos = int((now - aware(inc.started_at)).total_seconds() // 60)
+        texto = (f"🟠 {svc.name} lleva {minutos} min caído en isdown (sin confirmar para alertas públicas)\n"
+                 f"{(inc.summary or '')[:240]}\n{base}/s/{svc.slug}")
+        if _send(chat, texto) != 200:
+            break
+        s.add(OperatorNotice(incident_id=inc.id, opened_at=now))
+        enviados += 1
+    # Cierres: el servicio volvió (o el incidente se cerró) y no se confirmó después.
+    pendientes = s.execute(
+        select(OperatorNotice, Incident, Service).join(Incident, Incident.id == OperatorNotice.incident_id)
+        .join(Service, Service.id == Incident.service_id)
+        .where(OperatorNotice.closed_at.is_(None), OperatorNotice.opened_at.is_not(None),
+               or_(Incident.recovered_at.is_not(None), Incident.ended_at.is_not(None)))
+        .limit(MAX_OPERADOR_POR_CICLO)).all()
+    for aviso, inc, svc in pendientes:
+        if inc.alert_ready_at is None:
+            dura = duracion(inc)
+            detalle = "" if dura.startswith("Sin") else f": estuvo caído {dura.lower()}"
+            texto = f"🟢 {svc.name} volvió{detalle}\n{base}/s/{svc.slug}"
+            if _send(chat, texto) != 200:
+                break
+            enviados += 1
+        aviso.closed_at = now
+    return enviados
+
+
 def task_telegram() -> dict:
     username = bot_username()
     if not (username or enabled()):
@@ -297,4 +350,6 @@ def task_telegram() -> dict:
         if s.get_bind().dialect.name == "postgresql" and not s.scalar(text("SELECT pg_try_advisory_xact_lock(7943281)")):
             return {"avisos": 0}
         replies = _poll(s, now, username) if username else {}
-        return {"avisos": _deliver(s, now, replies, username)}
+        avisos = _deliver(s, now, replies, username)
+        operador = _operador(s, now) if enabled() else 0
+        return {"avisos": avisos, **({"operador": operador} if operador else {})}

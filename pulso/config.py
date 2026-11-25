@@ -34,6 +34,9 @@ class Settings(BaseSettings):
     region_alive_minutes: int = 6
     incident_close_minutes: int = 5
     incident_alert_minutes: int = Field(default=5, ge=1, le=60)
+    # Aviso solo al operador cuando un servicio lleva este tiempo «caído» en la página, aunque no
+    # cumpla la regla estricta de alertas públicas. 0 lo apaga.
+    operator_alert_minutes: int = Field(default=10, ge=0, le=240)
     # Red de cada sonda ({"santiago":"vultr","santiago-hogar":"hogar","cloudflare":"cloudflare"}).
     # El consenso cuenta redes distintas, no nombres: dos sondas en la misma red valen una.
     alert_probe_networks: dict[str, str] = Field(default_factory=dict)
