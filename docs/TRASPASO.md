@@ -178,6 +178,17 @@ ensayo real con un bot de prueba. Detalle en [producto.md](producto.md).
 - **La API pública** entrega fechas ISO 8601 con zona horaria explícita (UTC), que cualquier
   programa convierte sin ambigüedad.
 
+### Telegram al día (25-11-2026, ~09:45 hora de Chile)
+
+- **Token rotado:** el dueño hizo `/revoke` en @BotFather. El token nuevo está en el `.env` del servidor y en `%LOCALAPPDATA%\isdown	elegram-token.txt` del PC, nunca en el chat ni en el repositorio. El viejo responde 401.
+- **Aviso al operador** (`avisos._operador`): cuando un servicio lleva `PULSO_OPERATOR_ALERT_MINUTES` (10 por omisión) caído en la página sin cumplir la regla pública, llega un aviso a `PULSO_TELEGRAM_CHAT_ID`, y otro cuando vuelve.
+  - Es una vez por incidente (tabla `operator_notices`).
+  - Las alertas públicas no cambian.
+  - Motivo: la regla pública (5 min seguidos de fallas en 2 redes) descarta las caídas que alternan timeouts con errores 4xx. Solo 3 de 63 incidentes en 48 h llegaban a avisar.
+- **Respaldos previos:**
+  - `/root/pulso-codigo-antes-operador.tgz`;
+  - `deploy/central/.env.antes-token-nuevo`, que contiene el token viejo, ya revocado.
+
 ### Rediseño desplegado el 24-11-2026 (16:44, hora de Chile)
 
 - Tema Vantage de Hallmark con cobalto eléctrico como marca y Geologica alojada en el sitio.
