@@ -4,22 +4,94 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex">
-<title>{% if e %}Estado de {{ e.nombre }} · isdown{% else %}isdown{% endif %}</title>
-<link rel="stylesheet" href="/static/embed.css?v=1">
+<title>{% if e %}Estado de {{ e.nombre }}{% elif tipo == 'radar' %}{{ titulo }}{% elif tipo in ('pagos', 'aviso') %}Pagos en Chile{% else %}Widget{% endif %} | isdown</title>
+<link rel="stylesheet" href="/static/embed.css?v={{ ASSET_V }}">
+<link rel="stylesheet" href="{{ acento_css }}">
 </head>
-<body class="w w--{{ v }} w--{{ tema }}{% if e %} w--{{ e.categoria }}{% endif %}">
-{% if error %}
+{% set tono_cat = {'responde': 'up', 'parcial': 'warn', 'mantenimiento': 'maint', 'incidente': 'down', 'sin_datos': 'none'} %}
+<body class="w w--{{ tipo }}{% if v %} w--{{ v }}{% endif %} {{ estilo.clases }}{% if e %} w--{{ e.categoria }} w--tono-{{ e.tono }}{% endif %}{% if aviso %} w--tono-{{ aviso.tono }}{% endif %}{% if tipo == 'aviso' and not aviso %} w--vacio-{{ vacio }}{% endif %}">
+{% macro marca() -%}
+<span class="w__marca"><svg viewBox="0 0 72 48" aria-hidden="true" focusable="false"><polyline points="2,18 22,18 29,6 38,32 45,18 55,18 62,40"/></svg>isdown</span>
+{%- endmacro %}
+{% macro glifo(tono) -%}
+<svg class="w__glifo w__glifo--{{ tono }}" viewBox="0 0 12 12" aria-hidden="true" focusable="false">
+{%- if tono == 'up' %}<circle cx="6" cy="6" r="4.5"/>{% elif tono == 'warn' %}<path d="M6 1.2 11 10.5H1z"/>{% elif tono == 'down' %}<path d="M2.2 2.2l7.6 7.6m0-7.6-7.6 7.6"/>{% elif tono == 'maint' %}<rect x="1.8" y="1.8" width="8.4" height="8.4"/>{% else %}<circle cx="6" cy="6" r="4"/>{% endif -%}
+</svg>
+{%- endmacro %}
+{% macro corte(c) -%}
+<svg class="w__corte" viewBox="0 0 480 46" preserveAspectRatio="none" role="img" aria-label="Disponibilidad de las últimas 24 horas{% if c.falla_hora %}; sin respuesta desde las {{ c.falla_hora|hora_cl }}{% endif %}">
+  {% for celda in c.celdas %}{% set x = loop.index0 * 10 + 5 %}<g class="w__col w__col--{{ celda }}">{% for k in range({'ok': 5, 'warn': 3, 'bad': 1, 'none': 1}[celda]) %}<circle cx="{{ x }}" cy="{{ 40 - k * 8 }}" r="{{ 2.3 if celda != 'none' else 1.3 }}"/>{% endfor %}</g>{% endfor %}
+  {% if c.falla is not none %}<line class="w__guia" x1="{{ c.falla * 10 + 5 }}" y1="40" x2="{{ c.falla * 10 + 5 }}" y2="2"/>{% endif %}
+</svg>
+<p class="w__eje"><span>hace 24 h</span>{% if c.falla_hora %}<span class="w__eje-falla">sin respuesta desde las {{ c.falla_hora|hora_cl }}</span>{% endif %}<span>ahora</span></p>
+{%- endmacro %}
+
+{% if tipo == 'error' %}
 <p class="w__error">{{ error }} <a href="{{ PUBLIC }}/" target="_blank" rel="noopener">isdown</a></p>
-{% else %}
-<a class="w__enlace" href="{{ PUBLIC }}{{ e.url }}" target="_blank" rel="noopener" aria-label="Ver la evidencia de {{ e.nombre }} en isdown">
-  <span class="w__nombre">{{ e.nombre }}</span>
-  <span class="w__estado"><span class="w__punto" aria-hidden="true"></span>{{ e.resumen }}</span>
-  {% if v == 'tarjeta' %}
-  {% if e.incidente %}<span class="w__detalle">{{ 'Incidente en pagos' if e.incidente.alcance == 'pagos' else 'Incidente en el sitio web' }} desde las {{ e.incidente.desde|hora_cl }}</span>{% endif %}
-  <span class="w__detalle">{{ (e.motivo or e.aclaracion)|truncate(110) }}</span>
+
+{% elif tipo in ('senal', 'compacto') %}
+{# ------------------------------------------------ un servicio #}
+<a class="w__caja" href="{{ PUBLIC }}{{ e.url }}" target="_blank" rel="noopener" aria-label="Estado de {{ e.nombre }}: {{ e.resumen }}. Ver la evidencia en isdown">
+  <span class="w__cab">{{ marca() }}<span class="w__medido">{% if e.evidencia.antiguedad_s is not none %}Medido {{ e.evidencia.ultima_medicion|hace }}{% else %}Sin mediciones recientes{% endif %}</span></span>
+  <span class="w__servicio">{{ e.nombre }}</span>
+  <span class="w__estado">{{ glifo(e.tono) }}<span class="w__estado-texto">{{ e.corto }}</span></span>
+  <span class="w__crono">{{ e.resumen }}{% if estilo.muestra('crono') and e.duracion and e.categoria != 'sin_datos' %} desde hace <b>{{ e.duracion }}</b>{% endif %}</span>
+  {% if tipo == 'senal' and estilo.muestra('corte') %}{{ corte(e.corte) }}{% endif %}
+  {% if tipo == 'senal' and e.incidente %}<span class="w__detalle">{{ 'Incidente en pagos' if e.incidente.alcance == 'pagos' else 'Incidente en el sitio web' }} desde las {{ e.incidente.desde|hora_cl }}</span>{% endif %}
+  {% if v == 'tarjeta' %}<span class="w__detalle">{{ (e.motivo or e.aclaracion)|truncate(110) }}</span>{% endif %}
+  {% if estilo.muestra('pie') %}
+  <span class="w__pie"><span><b>{{ e.evidencia.redes_con_medicion_fresca }}</b> de {{ e.evidencia.redes_disponibles }} redes midiendo</span>{% if tipo == 'senal' and e.corte.disponibilidad is not none %}<span><b>{{ ('%.1f'|format(e.corte.disponibilidad))|replace('.', ',') }}</b> % en 24 h</span>{% else %}<span>Ver evidencia en isdown</span>{% endif %}</span>
   {% endif %}
-  <span class="w__pie">{% if e.evidencia.antiguedad_s is not none %}Medido {{ e.evidencia.ultima_medicion|hace }}{% else %}Sin mediciones recientes{% endif %} · Ver evidencia en isdown</span>
 </a>
+
+{% elif tipo == 'radar' %}
+{# ------------------------------------------------ el stack como red #}
+{% set cx, cy = radar.centro %}
+<a class="w__caja" href="{{ PUBLIC }}/mi-radar" target="_blank" rel="noopener" aria-label="{{ titulo }}: {{ radar.funcionan }} de {{ radar.total }} funcionan. Ver en isdown">
+  <span class="w__cab"><span class="w__titulo">{{ titulo }}</span>{{ marca() }}</span>
+  <svg class="w__red" viewBox="0 0 340 214" role="img" aria-label="{% for n in radar.nodos %}{{ n.nombre }}: {{ n.resumen }}. {% endfor %}">
+    <circle class="w__anillo" cx="{{ cx }}" cy="{{ cy }}" r="{{ radar.r }}"/>
+    {% for n in radar.nodos %}<line class="w__traza w__traza--{{ n.tono }}" x1="{{ cx }}" y1="{{ cy }}" x2="{{ n.x }}" y2="{{ n.y }}"/>{% endfor %}
+    {% for n in radar.nodos %}
+    <g class="w__nodo w__nodo--{{ n.tono }}"><circle class="w__halo" cx="{{ n.x }}" cy="{{ n.y }}" r="12"/><circle cx="{{ n.x }}" cy="{{ n.y }}" r="6"/></g>
+    <text class="w__etiqueta" x="{{ n.lx }}" y="{{ n.ly }}" text-anchor="{{ n.ancla }}">{{ n.etiqueta }}</text>
+    {% endfor %}
+    <circle class="w__nucleo" cx="{{ cx }}" cy="{{ cy }}" r="30"/>
+    <g transform="rotate(-90 {{ cx }} {{ cy }})">{% for a in radar.arcos %}<circle class="w__arco w__arco--{{ a.tono }}" cx="{{ cx }}" cy="{{ cy }}" r="30" stroke-dasharray="{{ a.largo }} {{ radar.circ }}" stroke-dashoffset="{{ a.inicio }}"/>{% endfor %}</g>
+    <text class="w__cifra" x="{{ cx }}" y="{{ cy + 6 }}" text-anchor="middle">{{ radar.funcionan }}/{{ radar.total }}</text>
+  </svg>
+  {% for f in radar.fallan[:3] %}<span class="w__fila"><span>{{ f.nombre }}</span><span class="w__tono--{{ f.tono }}">{{ f.corto }}{% if f.duracion and estilo.muestra('crono') %} hace {{ f.duracion }}{% endif %}</span></span>{% endfor %}
+  {% if estilo.muestra('pie') %}<span class="w__pie"><span><b>{{ radar.funcionan }}</b> de <b>{{ radar.total }}</b> funcionan</span><span>Ver evidencia en isdown</span></span>{% endif %}
+</a>
+
+{% elif tipo == 'pagos' %}
+{# ------------------------------------------------ pagos en Chile por etapa #}
+<a class="w__caja" href="{{ PUBLIC }}/pagos/chile" target="_blank" rel="noopener" aria-label="Estado de pagos en Chile. Ver detalle en isdown">
+  <span class="w__cab"><span class="w__titulo">Pagos en Chile</span>{{ marca() }}</span>
+  <span class="w__sub">Sitio medido por isdown. Pagos y bancos según cada proveedor.</span>
+  {% for p in pagos_w.pasarelas %}
+  <span class="w__carril">
+    <span class="w__carril-nombre">{{ p.nombre }}</span>
+    <span class="w__flujo">{% for etapa in p.etapas %}<span class="w__etapa w__etapa--{{ etapa.tono }}"><i aria-hidden="true"></i>{{ etapa.nombre }}</span>{% endfor %}</span>
+    <span class="w__veredicto w__tono--{{ p.tono }}">{{ p.titular }}</span>
+  </span>
+  {% endfor %}
+</a>
+
+{% elif tipo == 'aviso' %}
+{# ------------------------------------------------ aviso para el checkout #}
+{% if aviso %}
+<a class="w__caja w__aviso" href="{{ PUBLIC }}/s/{{ aviso.slug }}" target="_blank" rel="noopener" role="status">
+  <svg class="w__aviso-ico" viewBox="0 0 36 36" aria-hidden="true" focusable="false"><circle cx="18" cy="18" r="16"/>{% if aviso.tono == 'down' %}<path d="M12 12l12 12m0-12-12 12"/>{% else %}<path d="M18 9 28 26H8z"/>{% endif %}</svg>
+  <span class="w__aviso-texto"><span class="w__aviso-titulo">{{ aviso.texto }}</span><span class="w__aviso-detalle">Si tu pago no se completa, intenta de nuevo en unos minutos.</span></span>
+  <span class="w__aviso-lado">{% if aviso.duracion and estilo.muestra('crono') %}<b>{{ aviso.duracion }}</b>{% endif %}<span>{{ aviso.fuente }}, visto en isdown</span></span>
+</a>
+{% elif vacio == 'linea' %}
+<a class="w__caja w__aviso w__aviso--calma" href="{{ PUBLIC }}/pagos/chile" target="_blank" rel="noopener">
+  <span class="w__aviso-texto"><span class="w__aviso-titulo">Pagos sin incidencias informadas</span></span>
+  <span class="w__aviso-lado">{{ marca() }}</span>
+</a>
+{% endif %}
 {% endif %}
 </body>
 </html>

@@ -26,9 +26,6 @@ from ..models import Incident, Service, TelegramLink
 router = APIRouter()
 SLUG_RE = re.compile(r"^[a-z0-9][a-z0-9-]{0,79}$")
 MAX_RADAR = 30
-VARIANTES = {"compacto": (320, 120), "tarjeta": (360, 210)}
-TEMAS = {"auto", "claro", "oscuro"}
-ANCHOS = {"estrecho": 0.85, "normal": 1.0, "ancho": 1.25}
 VINCULO_TTL = timedelta(minutes=15)
 NO_STORE = {"Cache-Control": "no-store"}
 
@@ -189,52 +186,7 @@ def _crear_vinculo_db(db: Session, data: Vinculo, bot: str) -> JSONResponse:
 
 
 # ------------------------------------------------------------------ widgets
-@router.get("/embed/{slug}", response_class=HTMLResponse, include_in_schema=False)
-def embed(request: Request, slug: str, v: str = "compacto", tema: str = "auto", db: Session = Depends(get_db)):
-    if v not in VARIANTES or tema not in TEMAS or not SLUG_RE.match(slug):
-        return _embed_error(request, "Parámetros no válidos.", 400)
-    ok, _, reintento = limites.EMBED.permitir(limites.cliente(_ip(request)))
-    if not ok:
-        analitica.registrar("embed_limite")
-        return _embed_error(request, "Demasiadas solicitudes.", 429, {"Retry-After": str(reintento)})
-    clave = f"embed|{slug}"
-    estado = limites.CACHE.obtener(clave)
-    if estado is None:
-        svc = db.scalar(select(Service).where(Service.slug == slug, Service.active.is_(True)))
-        if svc is None:
-            return _embed_error(request, "Servicio no encontrado.", 404)
-        estado = publico.resumen(db, [svc], utcnow())[svc.id]
-        limites.CACHE.guardar(clave, estado)
-    host = (urlsplit(request.headers.get("referer") or "").hostname or "directo").lower()[:120]
-    analitica.registrar("embed_vista", host)
-    _volcar_analitica()
-    resp = _templates().TemplateResponse(request, "embed.html", {"e": estado, "v": v, "tema": tema,
-                                                                 "PUBLIC": get_settings().public_url.rstrip("/")})
-    return _cabeceras_embed(resp, max_age=60)
-
-
-def _cabeceras_embed(resp: Response, max_age: int) -> Response:
-    # Solo estas rutas se pueden mostrar dentro de otros sitios. Sin scripts, sin formularios.
-    resp.headers["Content-Security-Policy"] = ("default-src 'none'; style-src 'self'; img-src 'self' data:; "
-                                               "frame-ancestors *; base-uri 'none'; form-action 'none'")
-    resp.headers["Cache-Control"] = f"public, max-age={max_age}"
-    resp.headers["Referrer-Policy"] = "strict-origin-when-cross-origin"
-    return resp
-
-
-def _embed_error(request: Request, mensaje: str, status: int, headers: dict | None = None) -> Response:
-    resp = _templates().TemplateResponse(request, "embed.html", {"error": mensaje, "v": "compacto", "tema": "auto",
-                                                                 "PUBLIC": get_settings().public_url.rstrip("/")},
-                                         status_code=status)
-    for k, val in (headers or {}).items():
-        resp.headers[k] = val
-    return _cabeceras_embed(resp, max_age=30)
-
-
-@router.get("/widgets", response_class=HTMLResponse, include_in_schema=False)
-def widgets(request: Request):
-    return _templates().TemplateResponse(request, "widgets.html", {
-        "VARIANTES": VARIANTES, "ANCHOS": ANCHOS, "PUBLIC": get_settings().public_url.rstrip("/")})
+# Los widgets embebibles y el generador viven en pulso/web/widgets.py.
 
 
 @router.get("/desarrolladores", response_class=HTMLResponse, include_in_schema=False)

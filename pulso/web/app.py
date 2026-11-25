@@ -55,12 +55,14 @@ app.mount("/static", StaticFiles(directory=HERE / "static"), name="static")
 from .admin import read_form, router as admin_router  # noqa: E402
 from .piloto_pagos import router as piloto_pagos_router  # noqa: E402
 from .sondas_v2 import router as sondas_v2_router  # noqa: E402
+from .widgets import router as widgets_router  # noqa: E402
 from .producto import router as producto_router  # noqa: E402
 from .red import observacion, red_portada  # noqa: E402
 
 app.include_router(admin_router)
 app.include_router(piloto_pagos_router)
 app.include_router(sondas_v2_router)
+app.include_router(widgets_router)  # antes que producto: /embed/radar no debe caer en /embed/{slug}
 app.include_router(producto_router)
 templates = Jinja2Templates(directory=HERE / "templates")
 OFFICIAL_PAGES = {"gcp": "https://status.cloud.google.com", "aws": "https://health.aws.amazon.com/health/status",

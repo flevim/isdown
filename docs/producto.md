@@ -16,7 +16,7 @@
 |---|---|---|
 | Mi radar (favoritos sin cuenta, en `localStorage` `isdown:fijados`) | `/mi-radar` (`/favoritos` redirige), `GET /api/v1/radar?servicios=a,b` | Implementado y probado localmente |
 | Alertas por Telegram en autoservicio | `POST /api/alertas/vinculo` → `t.me/<bot>?start=v_<token>`; comandos `/pausar`, `/reanudar`, `/mis_servicios`, `/parar` | Implementado y probado con API simulada. **Apagado:** `PULSO_PUBLIC_ALERTS=false` |
-| Widgets (iframe) | `/embed/{slug}?v=compacto\|tarjeta&tema=auto\|claro\|oscuro`, generador en `/widgets` | Implementado y probado localmente |
+| Widgets (iframe), familia nueva | `/embed/{slug}?v=senal\|compacto\|tarjeta`, `/embed/radar?servicios=a,b&titulo=…`, `/embed/pagos`, `/embed/aviso?servicios=…&vacio=oculto\|linea`; generador en `/widgets` | Implementado y probado. Personalización: `tema`, `acento` (hex), `fondo`, `marco`, `esquinas`, `tamano`, `letra`, `sin`. El color llega por `/embed/acento.css` (sin estilos en línea). Las URL antiguas (`v=compacto\|tarjeta&tema=…`) siguen funcionando |
 | API pública v1 | `/api/v1/servicios`, `/api/v1/servicios/{slug}`, `/api/v1/servicios/{slug}/incidentes`; documentación en `/desarrolladores` | Implementado y probado localmente. `/api/estado` y `/api/servicios/{slug}` siguen igual |
 | Analítica anónima | `POST /api/eventos` (lista blanca); panel `/admin/metricas` | Implementado; contadores diarios sin IP ni identificadores |
 | SEO | Canonical, sitemap con `/widgets`, `/desarrolladores` e incidentes confirmados de 90 días | Implementado |

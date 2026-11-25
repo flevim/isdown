@@ -62,6 +62,10 @@
   --ease-in-out: cubic-bezier(0.65, 0, 0.35, 1);
   --ease-std: cubic-bezier(0.2, 0, 0, 1);
 
+  /* muestras del generador de widgets (colores de marca sugeridos) */
+  --muestra-3b74ff: #3b74ff; --muestra-0f9d6b: #0f9d6b; --muestra-e5484d: #e5484d; --muestra-8b5cf6: #8b5cf6; --muestra-111827: #111827;
+  --lienzo-a: oklch(22% 0.012 240); --lienzo-b: oklch(26% 0.012 240);
+
   --container: 1280px; --gutter: 40px;
   --z-raised: 10; --z-pop: 100; --z-nav: 300;
 }

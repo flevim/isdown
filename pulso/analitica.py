@@ -28,8 +28,8 @@ EVENTOS_NAVEGADOR = {
     "radar_visto": None,
     "radar_retorno": None,
     "alertas_vinculo_iniciado": None,
-    "widget_generado": {"compacto", "tarjeta"},
-    "widget_copiado": {"compacto", "tarjeta"},
+    "widget_generado": {"compacto", "tarjeta", "senal", "radar", "pagos", "aviso"},
+    "widget_copiado": {"compacto", "tarjeta", "senal", "radar", "pagos", "aviso"},
     "docs_api_visita": None,
 }
 EVENTOS_SERVIDOR = {"api_v1", "api_v1_limite", "embed_vista", "embed_limite", "alertas_vinculo_creado",

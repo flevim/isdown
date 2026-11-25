@@ -229,3 +229,46 @@ td.state .st { white-space: nowrap; }
 .acciones { gap: var(--space-xs); }
 .acciones__menores { display: inline-flex; flex-wrap: wrap; gap: 0; }
 .acciones > .meta { flex-basis: 100%; }
+
+
+/* ---------- Generador de widgets ---------- */
+.wg-cabecera { margin-block-end: var(--space-lg); }
+.wg { grid-template-columns: minmax(0, 25rem) minmax(0, 1fr); align-items: start; gap: var(--space-xl); }
+.wg-opciones { display: grid; gap: var(--space-md); }
+.wg-paso { display: grid; gap: var(--space-xs); margin: 0; padding: var(--space-md) var(--space-lg); border: 0; background: var(--surface-1);
+  border-block-start: 2px solid var(--line-2); border-radius: 0 0 var(--radius-surface) var(--radius-surface); }
+.wg-paso[hidden] { display: none; }
+.wg-paso legend { float: left; width: 100%; margin-block-end: var(--space-xs); padding: 0; font-weight: 500; }
+.wg-tipos { display: grid; gap: var(--space-2xs); }
+.wg-tipo { position: relative; display: grid; gap: 2px; padding: var(--space-sm) var(--space-md) var(--space-sm) 2.4rem; border-radius: var(--radius-control);
+  box-shadow: inset 0 0 0 1px var(--line); cursor: pointer; transition: box-shadow var(--dur-1) var(--ease-std), background-color var(--dur-1) var(--ease-std); }
+.wg-tipo input { position: absolute; inset-inline-start: var(--space-md); inset-block-start: calc(var(--space-sm) + 3px); }
+.wg-tipo:hover { background: var(--surface-2); }
+.wg-tipo:has(input:checked) { box-shadow: inset 0 0 0 1px var(--signal); background: var(--signal-wash); }
+.wg-tipo:has(input:focus-visible) { outline: 2px solid var(--focus); outline-offset: 2px; }
+.wg-tipo__nombre { font-weight: 500; }
+.wg-tipo__desc { color: var(--text-2); font-size: var(--text-sm); }
+.wg-grupo { display: flex; flex-wrap: wrap; align-items: center; gap: 0 var(--space-md); padding-block: var(--space-2xs); border-block-start: var(--hair) solid var(--line-soft); }
+.wg-grupo:first-of-type { border-block-start: 0; }
+.wg-grupo__nombre { flex-basis: 100%; color: var(--muted); font-size: var(--text-sm); }
+.wg-colores { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-xs); }
+.wg-color { position: relative; display: inline-grid; place-items: center; min-width: 44px; min-height: 44px; cursor: pointer; }
+.wg-color input { position: absolute; opacity: 0; inset: 0; margin: 0; cursor: pointer; }
+.wg-color__muestra { width: 26px; height: 26px; border-radius: 50%; box-shadow: 0 0 0 2px var(--bg), 0 0 0 3px var(--line-2); }
+.wg-color:has(input:checked) .wg-color__muestra { box-shadow: 0 0 0 2px var(--bg), 0 0 0 4px var(--text); }
+.wg-color:has(input:focus-visible) { outline: 2px solid var(--focus); outline-offset: 0; border-radius: 50%; }
+.wg-color--propio { padding-inline: var(--space-sm); border-radius: var(--radius-pill); box-shadow: inset 0 0 0 1px var(--line-2); font-size: var(--text-sm); }
+.wg-color--propio:has(input:checked) { box-shadow: inset 0 0 0 1px var(--text); }
+.wg-color__muestra--3b74ff { background: var(--muestra-3b74ff); } .wg-color__muestra--0f9d6b { background: var(--muestra-0f9d6b); }
+.wg-color__muestra--e5484d { background: var(--muestra-e5484d); } .wg-color__muestra--8b5cf6 { background: var(--muestra-8b5cf6); }
+.wg-color__muestra--111827 { background: var(--muestra-111827); }
+.wg-colores input[type="color"] { width: 44px; height: 36px; padding: 2px; border: var(--hair) solid var(--control-line); border-radius: var(--radius-control); background: var(--surface-1); cursor: pointer; }
+.wg-elegidos { list-style: none; margin: 0; padding: 0; }
+.wg-elegido { display: flex; justify-content: space-between; align-items: center; gap: var(--space-xs); border-block-start: var(--hair) solid var(--line-soft); }
+.wg-vista { position: sticky; inset-block-start: 88px; display: grid; gap: var(--space-sm); }
+.wg-vista__cab { display: flex; justify-content: space-between; align-items: baseline; gap: var(--space-sm); flex-wrap: wrap; }
+.wg-vista__cab .label { margin: 0; }
+.wg-lienzo { min-height: 26rem; padding: var(--space-lg); background: repeating-conic-gradient(var(--lienzo-a) 0 25%, var(--lienzo-b) 0 50%) 0 0 / 20px 20px; border: 0; }
+.wg-lienzo iframe { max-width: 100%; border: 0; }
+.wg-copiar { display: flex; align-items: center; gap: var(--space-sm); }
+@media (max-width: 60rem) { .wg { grid-template-columns: minmax(0, 1fr); } .wg-vista { position: static; } }

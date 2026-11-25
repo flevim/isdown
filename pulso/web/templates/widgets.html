@@ -1,54 +1,132 @@
 {% extends "base.html" %}
 {% block title %}Widgets de estado para tu sitio web | isdown{% endblock %}
-{% block description %}Muestra en tu sitio el estado de BancoEstado, Webpay, Mercado Pago u otros 400 servicios, actualizado por isdown. Gratis, sin registro y con una línea de HTML.{% endblock %}
+{% block description %}Muestra en tu sitio el estado de un servicio, tu stack como red, los pagos en Chile o un aviso para tu checkout. Gratis, sin registro, con el color de tu marca.{% endblock %}
 {% block scripts %}<script src="/static/producto.js?v={{ ASSET_V }}" defer></script>{% endblock %}
 {% block content %}
-<h1 class="headline">Muestra el estado de un servicio en tu sitio</h1>
-<p class="lead">Gratis, sin registro y con una línea de HTML. El widget se actualiza solo con las mediciones de isdown y enlaza a la evidencia.</p>
+<header class="wg-cabecera">
+  <h1 class="headline">Widgets de isdown para tu sitio</h1>
+  <p class="lead">Elige qué mostrar, dale el color de tu marca y pega una línea de HTML. Se actualiza solo con las mediciones de isdown.</p>
+</header>
 
-<div class="generador" data-generador data-public="{{ PUBLIC }}">
-  <form class="generador__opciones" aria-label="Opciones del widget" data-w-form>
-    <div class="campo">
-      <label for="w-q">1. Servicio</label>
-      <input id="w-q" type="search" placeholder="Busca: Webpay, BancoEstado, Entel…" autocomplete="off" role="combobox"
-             aria-controls="w-sugerencias" aria-expanded="false">
-      <ul id="w-sugerencias" class="suggest" role="listbox" hidden></ul>
-      <p class="meta" data-w-elegido>Elegido: <strong>Transbank / Webpay</strong></p>
-    </div>
-    <fieldset class="campo">
-      <legend>2. Tipo</legend>
-      {% for nombre in VARIANTES %}<label class="opcion"><input type="radio" name="v" value="{{ nombre }}" {% if loop.first %}checked{% endif %}> {{ 'Compacto' if nombre == 'compacto' else 'Tarjeta (con detalle)' }}</label>{% endfor %}
+<div class="generador wg" data-generador data-public="{{ PUBLIC }}" data-max-radar="{{ MAX_RADAR }}">
+  <form class="wg-opciones" aria-label="Opciones del widget" data-w-form>
+    <fieldset class="wg-paso">
+      <legend>1. Qué publicar</legend>
+      <div class="wg-tipos">
+        {% for valor, nombre, desc in [
+          ('senal', 'Señal', 'Un servicio como cifra medida, con su cronómetro y las últimas 24 h.'),
+          ('compacto', 'Compacto', 'La señal en poco espacio, para un pie de página.'),
+          ('radar', 'Radar', 'Tu stack como red: cuántos de tus servicios funcionan.'),
+          ('pagos', 'Pagos en Chile', 'Webpay, Mercado Pago y Khipu por etapa.'),
+          ('aviso', 'Aviso para el checkout', 'Aparece solo si una pasarela tiene problemas.')] %}
+        <label class="wg-tipo"><input type="radio" name="tipo" value="{{ valor }}" {% if loop.first %}checked{% endif %}>
+          <span class="wg-tipo__nombre">{{ nombre }}</span><span class="wg-tipo__desc">{{ desc }}</span></label>
+        {% endfor %}
+      </div>
     </fieldset>
-    <fieldset class="campo">
-      <legend>3. Tema</legend>
-      <label class="opcion"><input type="radio" name="tema" value="auto" checked> Automático</label>
-      <label class="opcion"><input type="radio" name="tema" value="claro"> Claro</label>
-      <label class="opcion"><input type="radio" name="tema" value="oscuro"> Oscuro</label>
+
+    <fieldset class="wg-paso" data-w-para="senal compacto">
+      <legend>2. Servicio</legend>
+      <div class="campo">
+        <label for="w-q">Busca el servicio</label>
+        <input id="w-q" type="search" placeholder="Webpay, BancoEstado, Entel…" autocomplete="off" role="combobox"
+               aria-controls="w-sugerencias" aria-expanded="false">
+        <ul id="w-sugerencias" class="suggest" role="listbox" hidden></ul>
+        <p class="meta" data-w-elegido>Elegido: <strong>Transbank / Webpay</strong></p>
+      </div>
     </fieldset>
-    <div class="campo">
-      <label for="w-ancho">4. Tamaño</label>
-      <select id="w-ancho" name="ancho">
-        {% for nombre in ANCHOS %}<option value="{{ nombre }}" {% if nombre == 'normal' %}selected{% endif %}>{{ nombre|capitalize }}</option>{% endfor %}
-      </select>
-    </div>
+
+    <fieldset class="wg-paso" data-w-para="radar" hidden>
+      <legend>2. Tu stack (hasta {{ MAX_RADAR }} servicios)</legend>
+      <div class="campo">
+        <label for="w-titulo">Título</label>
+        <input id="w-titulo" name="titulo" type="text" maxlength="48" placeholder="Servicios que usamos">
+      </div>
+      <div class="campo">
+        <label for="w-q-radar">Agrega servicios</label>
+        <input id="w-q-radar" type="search" placeholder="Busca y elige de la lista" autocomplete="off" role="combobox"
+               aria-controls="w-sugerencias-radar" aria-expanded="false">
+        <ul id="w-sugerencias-radar" class="suggest" role="listbox" hidden></ul>
+      </div>
+      <ul class="wg-elegidos" data-w-stack aria-label="Servicios del radar"></ul>
+    </fieldset>
+
+    <fieldset class="wg-paso" data-w-para="aviso" hidden>
+      <legend>2. Pasarelas que usa tu checkout</legend>
+      {% for slug, prov in PROVEEDORES.items() %}<label class="opcion"><input type="checkbox" name="pasarela" value="{{ slug }}" checked> {{ prov.nombre }}</label>{% endfor %}
+      <p class="meta">Cuando ninguna tiene problemas:</p>
+      <label class="opcion"><input type="radio" name="vacio" value="oculto" checked> No mostrar nada</label>
+      <label class="opcion"><input type="radio" name="vacio" value="linea"> Mostrar «Pagos sin incidencias informadas»</label>
+    </fieldset>
+
+    <fieldset class="wg-paso">
+      <legend>3. Estilo</legend>
+      <div class="wg-grupo">
+        <span class="wg-grupo__nombre">Tema</span>
+        {% for v, n in [('auto', 'Automático'), ('oscuro', 'Oscuro'), ('claro', 'Claro')] %}<label class="opcion"><input type="radio" name="tema" value="{{ v }}" {% if loop.first %}checked{% endif %}> {{ n }}</label>{% endfor %}
+      </div>
+      <div class="wg-grupo">
+        <span class="wg-grupo__nombre">Color de marca</span>
+        <div class="wg-colores">
+          {% for hexa, n in [('3b74ff', 'Cobalto de isdown'), ('0f9d6b', 'Verde'), ('e5484d', 'Rojo'), ('8b5cf6', 'Violeta'), ('111827', 'Tinta')] %}
+          <label class="wg-color" title="{{ n }}"><input type="radio" name="acento" value="{{ hexa }}" {% if loop.first %}checked{% endif %}><span class="wg-color__muestra wg-color__muestra--{{ hexa }}" aria-hidden="true"></span><span class="visually-hidden">{{ n }}</span></label>
+          {% endfor %}
+          <label class="wg-color wg-color--propio"><input type="radio" name="acento" value="propio"><span>Otro</span></label>
+          <label for="w-acento" class="visually-hidden">Tu color</label>
+          <input id="w-acento" type="color" value="#3b74ff" data-w-acento>
+        </div>
+      </div>
+      <div class="wg-grupo">
+        <span class="wg-grupo__nombre">Fondo</span>
+        <label class="opcion"><input type="radio" name="fondo" value="solido" checked> Sólido</label>
+        <label class="opcion"><input type="radio" name="fondo" value="transparente"> Transparente (toma el de tu sitio)</label>
+      </div>
+      <div class="wg-grupo">
+        <span class="wg-grupo__nombre">Marco</span>
+        {% for v, n in [('esquinas', 'Esquinas'), ('linea', 'Línea'), ('ninguno', 'Sin marco')] %}<label class="opcion"><input type="radio" name="marco" value="{{ v }}" {% if loop.first %}checked{% endif %}> {{ n }}</label>{% endfor %}
+      </div>
+      <div class="wg-grupo">
+        <span class="wg-grupo__nombre">Bordes</span>
+        {% for v, n in [('rectas', 'Rectos'), ('suaves', 'Suaves'), ('redondas', 'Redondos')] %}<label class="opcion"><input type="radio" name="esquinas" value="{{ v }}" {% if loop.first %}checked{% endif %}> {{ n }}</label>{% endfor %}
+      </div>
+      <div class="wg-grupo">
+        <span class="wg-grupo__nombre">Tamaño</span>
+        {% for v, n in [('s', 'Pequeño'), ('m', 'Normal'), ('l', 'Grande')] %}<label class="opcion"><input type="radio" name="tamano" value="{{ v }}" {% if v == 'm' %}checked{% endif %}> {{ n }}</label>{% endfor %}
+      </div>
+      <div class="wg-grupo">
+        <span class="wg-grupo__nombre">Letra</span>
+        <label class="opcion"><input type="radio" name="letra" value="geologica" checked> La de isdown</label>
+        <label class="opcion"><input type="radio" name="letra" value="sistema"> La del sistema</label>
+      </div>
+    </fieldset>
+
+    <fieldset class="wg-paso">
+      <legend>4. Qué mostrar</legend>
+      <label class="opcion" data-w-para="senal compacto radar aviso"><input type="checkbox" name="mostrar" value="crono" checked> Cuánto lleva el estado</label>
+      <label class="opcion" data-w-para="senal"><input type="checkbox" name="mostrar" value="corte" checked> Últimas 24 horas</label>
+      <label class="opcion" data-w-para="senal compacto radar"><input type="checkbox" name="mostrar" value="pie" checked> Redes y disponibilidad</label>
+    </fieldset>
   </form>
 
-  <div class="generador__vista">
-    <h2 class="label">Vista previa real</h2>
-    <div class="generador__marco">
-      <iframe data-w-vista src="/embed/transbank?v=compacto&amp;tema=auto" title="Vista previa del widget" width="320" height="120" loading="lazy"></iframe>
+  <div class="generador__vista wg-vista">
+    <div class="wg-vista__cab"><h2 class="label">Vista previa real</h2><p class="meta" data-w-tamano></p></div>
+    <div class="generador__marco wg-lienzo" data-w-lienzo>
+      <iframe data-w-vista src="/embed/transbank?v=senal" title="Vista previa del widget" width="380" height="312" loading="lazy"></iframe>
     </div>
     <h2 class="label">Código para pegar en tu sitio</h2>
-    <textarea data-w-codigo readonly rows="7" aria-label="Código HTML del widget" spellcheck="false"></textarea>
-    <button type="button" class="btn btn--primary" data-w-copiar>Copiar código</button>
-    <span class="meta" data-w-copiado role="status"></span>
+    <textarea data-w-codigo readonly rows="8" aria-label="Código HTML del widget" spellcheck="false"></textarea>
+    <div class="wg-copiar">
+      <button type="button" class="btn btn--primary" data-w-copiar>Copiar código</button>
+      <span class="meta" data-w-copiado role="status"></span>
+    </div>
+    <p class="meta">Gratis y sin registro. Un iframe: no ejecuta nada en tu sitio, no usa cookies y enlaza a la evidencia en isdown.</p>
   </div>
 </div>
 
-<section class="panel" aria-labelledby="h-como">
+<section class="panel ficha__seccion" aria-labelledby="h-como">
   <h2 id="h-como">Cómo integrarlo</h2>
   <ol class="pasos">
-    <li>Elige el servicio y el estilo, y presiona <strong>Copiar código</strong>.</li>
+    <li>Elige qué publicar y el estilo, y presiona <strong>Copiar código</strong>.</li>
     <li>Pega el código en el HTML de tu página. En WordPress, usa un bloque «HTML personalizado».</li>
     <li>Listo: se actualiza solo. No necesitas cuenta ni clave.</li>
   </ol>
@@ -58,7 +136,8 @@
       <li>Es un <code>iframe</code>: no carga JavaScript en tu sitio ni toma sus estilos.</li>
       <li>Muestra el estado ya calculado por isdown (puede tener hasta un minuto de diferencia). No revisa el servicio en cada visita.</li>
       <li>«Sin incidentes confirmados» significa que el sitio responde desde nuestras ubicaciones; no garantiza que todas sus funciones operen.</li>
-      <li>Parámetros: <code>v=compacto|tarjeta</code> y <code>tema=auto|claro|oscuro</code>. Cualquier otro valor se rechaza.</li>
+      <li>El aviso para el checkout muestra lo que informa cada proveedor en su página oficial o lo que miden las sondas de isdown; no reemplaza los mensajes de tu pasarela.</li>
+      <li>Parámetros: <code>tema</code>, <code>acento</code> (color en hexadecimal), <code>fondo</code>, <code>marco</code>, <code>esquinas</code>, <code>tamano</code>, <code>letra</code> y <code>sin</code>. Cualquier otro valor se rechaza.</li>
       <li>¿Prefieres datos? Usa la <a href="/desarrolladores">API pública</a>.</li>
     </ul>
   </details>

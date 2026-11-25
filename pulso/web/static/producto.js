@@ -245,54 +245,128 @@
     setInterval(function () { if (!document.hidden) cargar(); }, 60000);
   }
 
-  // ---------- generador de widgets
+  // ---------- generador de widgets: arma la dirección del widget con todas las opciones
   var gen = document.querySelector("[data-generador]");
   if (gen) {
     var base = gen.getAttribute("data-public");
+    var maxRadar = Number(gen.getAttribute("data-max-radar")) || 8;
     var form = gen.querySelector("[data-w-form]");
     var vista = gen.querySelector("[data-w-vista]");
     var codigo = gen.querySelector("[data-w-codigo]");
+    var tamanoEl = gen.querySelector("[data-w-tamano]");
     var elegidoEl = gen.querySelector("[data-w-elegido] strong");
     var copiado = gen.querySelector("[data-w-copiado]");
-    var TAM = { compacto: [320, 120], tarjeta: [360, 210] };
-    var ESCALA = { estrecho: 0.85, normal: 1, ancho: 1.25 };
+    var colorPropio = gen.querySelector("[data-w-acento]");
+    var stackEl = gen.querySelector("[data-w-stack]");
+    var lienzo = gen.querySelector("[data-w-lienzo]");
+    // Tamaño recomendado en «normal»; se escala con el tamaño elegido.
+    var TAM = { senal: [380, 312], compacto: [360, 128], radar: [380, 400], pagos: [420, 324], aviso: [720, 104] };
+    var ESCALA = { s: 0.88, m: 1, l: 1.14 };
+    var DEFECTOS = { tema: "auto", fondo: "solido", marco: "esquinas", esquinas: "rectas", tamano: "m", letra: "geologica" };
     var elegido = { slug: "transbank", nombre: "Transbank / Webpay" };
+    var stack = [{ slug: "transbank", nombre: "Transbank / Webpay" }, { slug: "mercado-pago", nombre: "Mercado Pago" },
+                 { slug: "khipu", nombre: "Khipu" }, { slug: "cloudflare", nombre: "Cloudflare" }];
     var params = new URLSearchParams(location.search);
     if (SLUG.test(params.get("servicio") || "")) elegido = { slug: params.get("servicio"), nombre: params.get("servicio") };
 
-    var escapar = function (t) { return t.replace(/"/g, "&quot;").replace(/</g, "&lt;").replace(/>/g, "&gt;"); };
-    var actualizar = function () {
-      var v = form.querySelector('input[name="v"]:checked').value;
-      var tema = form.querySelector('input[name="tema"]:checked').value;
-      var esc = ESCALA[form.querySelector("#w-ancho").value] || 1;
-      var w = Math.round(TAM[v][0] * esc), h = TAM[v][1];
-      var ruta = "/embed/" + encodeURIComponent(elegido.slug) + "?v=" + v + "&tema=" + tema;
-      vista.src = ruta; vista.width = w; vista.height = h;
-      vista.title = "Estado de " + elegido.nombre;
-      elegidoEl.textContent = elegido.nombre;
-      codigo.value = '<iframe\n  src="' + escapar(base + ruta) + '"\n  title="Estado de ' + escapar(elegido.nombre) +
-        '"\n  loading="lazy"\n  width="' + w + '"\n  height="' + h + '"\n  style="border:0">\n</iframe>';
+    var valor = function (n) { var x = form.querySelector("input[name=\"" + n + "\"]:checked"); return x ? x.value : ""; };
+    var marcados = function (n) {
+      return Array.from(form.querySelectorAll("input[name=\"" + n + "\"]:checked")).map(function (x) { return x.value; });
     };
+    var escapar = function (t) {
+      return String(t).replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+    };
+
+    function pintarStack() {
+      stackEl.textContent = "";
+      stack.forEach(function (s, i) {
+        var li = el("li", "wg-elegido");
+        li.appendChild(el("span", "", s.nombre));
+        var quitar = el("button", "btn btn--quiet", "Quitar");
+        quitar.type = "button";
+        quitar.setAttribute("aria-label", "Quitar " + s.nombre);
+        quitar.addEventListener("click", function () { stack.splice(i, 1); pintarStack(); actualizar(); });
+        li.appendChild(quitar);
+        stackEl.appendChild(li);
+      });
+    }
+
+    function actualizar() {
+      var tipo = valor("tipo");
+      gen.querySelectorAll("[data-w-para]").forEach(function (n) {
+        n.hidden = n.getAttribute("data-w-para").split(" ").indexOf(tipo) < 0;
+      });
+      var q = new URLSearchParams();
+      var ruta, titulo;
+      if (tipo === "senal" || tipo === "compacto") {
+        ruta = "/embed/" + encodeURIComponent(elegido.slug); q.set("v", tipo); titulo = "Estado de " + elegido.nombre;
+      } else if (tipo === "radar") {
+        ruta = "/embed/radar"; q.set("servicios", stack.map(function (s) { return s.slug; }).join(","));
+        var t = form.querySelector("#w-titulo").value.trim();
+        if (t) q.set("titulo", t);
+        titulo = t || "Servicios que usamos";
+      } else if (tipo === "pagos") {
+        ruta = "/embed/pagos"; titulo = "Estado de pagos en Chile";
+      } else {
+        ruta = "/embed/aviso"; titulo = "Aviso de pagos";
+        var pas = marcados("pasarela");
+        if (pas.length && pas.length < 3) q.set("servicios", pas.join(","));
+        if (valor("vacio") === "linea") q.set("vacio", "linea");
+      }
+      Object.keys(DEFECTOS).forEach(function (k) { var v = valor(k); if (v && v !== DEFECTOS[k]) q.set(k, v); });
+      var acento = valor("acento") === "propio" ? colorPropio.value.replace("#", "") : valor("acento");
+      if (acento && acento.toLowerCase() !== "3b74ff") q.set("acento", acento.toLowerCase());
+      var visibles = Array.from(form.querySelectorAll("input[name=\"mostrar\"]")).filter(function (x) { return !x.closest("[hidden]"); });
+      var ocultos = visibles.filter(function (x) { return !x.checked; }).map(function (x) { return x.value; });
+      if (ocultos.length) q.set("sin", ocultos.join(","));
+      var url = ruta + (q.toString() ? "?" + q.toString().replace(/%2C/gi, ",") : "");
+      var esc = ESCALA[valor("tamano")] || 1;
+      var w = Math.round(TAM[tipo][0] * esc), h = Math.round(TAM[tipo][1] * esc);
+      if (tipo === "senal" && ocultos.indexOf("corte") >= 0) h -= Math.round(64 * esc);
+      if (tipo === "radar" && stack.length < 2) h = Math.round(h * 0.85);
+      var disponible = Math.max(240, lienzo.clientWidth - 32);
+      vista.src = url;
+      vista.width = tipo === "aviso" ? disponible : Math.min(w, disponible);
+      vista.height = h;
+      vista.title = titulo;
+      if (elegidoEl) elegidoEl.textContent = elegido.nombre;
+      tamanoEl.textContent = (tipo === "aviso" ? "Ancho: el de tu contenedor" : "Ancho recomendado: " + w + " px") + ". Alto: " + h + " px.";
+      // En el código, la dirección va tal cual (con & y comas), como la lee una persona; solo se protegen las comillas.
+      codigo.value = "<iframe\n  src=\"" + (base + url).replace(/"/g, "%22") + "\"\n  title=\"" + escapar(titulo) + "\"\n  loading=\"lazy\"\n  width=\"" +
+        (tipo === "aviso" ? "100%" : w) + "\"\n  height=\"" + h + "\"\n  style=\"border:0;max-width:100%\">\n</iframe>";
+    }
+
     form.addEventListener("submit", function (ev) { ev.preventDefault(); });
-    form.addEventListener("change", function () {
+    form.addEventListener("change", function () { actualizar(); evento("widget_generado", valor("tipo")); });
+    colorPropio.addEventListener("input", function () {
+      form.querySelector("input[name=\"acento\"][value=\"propio\"]").checked = true;
       actualizar();
-      evento("widget_generado", form.querySelector('input[name="v"]:checked').value);
     });
+    form.querySelector("#w-titulo").addEventListener("input", actualizar);
     buscador(gen.querySelector("#w-q"), gen.querySelector("#w-sugerencias"), function (r) {
       elegido = { slug: r.slug, nombre: r.nombre };
       actualizar();
-      evento("widget_generado", form.querySelector('input[name="v"]:checked').value);
+      evento("widget_generado", valor("tipo"));
+    });
+    buscador(gen.querySelector("#w-q-radar"), gen.querySelector("#w-sugerencias-radar"), function (r) {
+      if (stack.length >= maxRadar || stack.some(function (s) { return s.slug === r.slug; })) return;
+      stack.push({ slug: r.slug, nombre: r.nombre });
+      pintarStack();
+      actualizar();
     });
     gen.querySelector("[data-w-copiar]").addEventListener("click", function () {
       var hecho = function () {
         copiado.textContent = "Código copiado.";
-        evento("widget_copiado", form.querySelector('input[name="v"]:checked').value);
+        evento("widget_copiado", valor("tipo"));
         setTimeout(function () { copiado.textContent = ""; }, 3000);
       };
       if (navigator.clipboard) navigator.clipboard.writeText(codigo.value).then(hecho, function () { codigo.select(); });
       else { codigo.select(); try { document.execCommand("copy"); hecho(); } catch (e) { /* selección manual */ } }
     });
+    pintarStack();
     actualizar();
+    var espera = null;
+    window.addEventListener("resize", function () { clearTimeout(espera); espera = setTimeout(actualizar, 150); });
     // Si se llegó desde una ficha (?servicio=slug), trae el nombre real para el título del widget.
     if (params.get("servicio")) {
       fetch("/api/v1/servicios/" + encodeURIComponent(elegido.slug)).then(function (r) { return r.ok ? r.json() : null; })
