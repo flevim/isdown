@@ -100,7 +100,7 @@ html, body { margin: 0; height: 100%; overflow: clip; }
 .w__fila { display: flex; justify-content: space-between; gap: 1em; padding-block: 0.45em; border-top: 1px solid var(--linea); font-size: 0.93em; }
 
 /* ---------- pagos: el recorrido por pasarela ---------- */
-.w__carril { display: grid; grid-template-columns: minmax(6.5em, auto) minmax(0, 1fr); gap: 0.3em 1em; align-items: start; padding-block: 0.65em;
+.w__carril { display: grid; grid-template-columns: 8.8em minmax(0, 1fr); gap: 0.3em 1em; align-items: start; padding-block: 0.65em;
   border-top: 1px solid var(--linea); }
 .w__carril-nombre { font-size: 1em; font-weight: 400; }
 .w__flujo { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); }
