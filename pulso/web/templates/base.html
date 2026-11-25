@@ -41,7 +41,7 @@
         <a href="/widgets" {% if path == '/widgets' %}aria-current="page"{% endif %}>Widgets</a>
       </nav>
       {% if resumen_barra %}
-      <a class="slab__estado slab__estado--{{ resumen_barra.tono }}" href="{{ resumen_barra.url }}" data-barra title="{{ resumen_barra.texto }}" aria-label="{{ resumen_barra.texto }}. Ver incidentes" aria-live="polite">{{ glifo({'up': 'operativo', 'warn': 'problemas', 'down': 'caido'}[resumen_barra.tono]) }}<span data-barra-texto>{{ resumen_barra.principal }}</span></a>
+      <a class="slab__estado slab__estado--{{ resumen_barra.tono }}" href="{{ resumen_barra.url }}" data-barra title="{{ resumen_barra.texto }}" aria-label="{{ resumen_barra.texto }}{% if resumen_barra.tono != 'up' %}. Ver incidentes{% endif %}" aria-live="polite">{{ glifo({'up': 'operativo', 'warn': 'problemas', 'down': 'caido'}[resumen_barra.tono]) }}<span data-barra-texto>{{ resumen_barra.principal }}</span></a>
       {% endif %}
       {% if path != '/' %}
       <form class="slab-search" action="/servicios" method="get" role="search">

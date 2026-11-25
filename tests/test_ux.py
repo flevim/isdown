@@ -226,3 +226,11 @@ def test_barra_muestra_lo_mas_grave_y_el_detalle_en_el_titulo(client, monkeypatc
     _estado("whatsapp", "problemas")
     html = client.get("/s/github").text
     assert 'data-barra-texto>1 caído<' in html and 'title="1 caído, 1 con problemas"' in html
+
+
+def test_barra_sin_fallas_no_promete_incidentes(client, monkeypatch):
+    from pulso.web.app import templates
+    monkeypatch.setitem(templates.env.globals, "estado_datos", lambda: None)
+    _estado("github", "operativo")
+    html = client.get("/s/github").text
+    assert 'aria-label="Todo funciona"' in html and "Ver incidentes" not in html.split("data-barra")[1].split(">")[0]
