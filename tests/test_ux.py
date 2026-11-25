@@ -206,3 +206,12 @@ def test_barra_ignora_estados_viejos(client):
         svc = db.query(Service).filter_by(slug="github").one()
         db.add(ServiceState(service_id=svc.id, state="caido", updated_at=utcnow() - timedelta(minutes=30)))
     assert barra.calcular() is None  # sin estados recientes no se afirma nada
+
+
+def test_recuadro_fallando_toma_el_color_de_lo_que_pasa(client):
+    assert "ahora--caido" not in client.get("/").text and "ahora--problemas" not in client.get("/").text
+    _estado("whatsapp", "problemas")
+    assert "ahora--problemas" in client.get("/").text and "ahora--caido" not in client.get("/").text
+    _estado("github", "caido")
+    html = client.get("/").text
+    assert 'class="ahora ahora--fallas ahora--caido"' in html and "data-fallando" in html

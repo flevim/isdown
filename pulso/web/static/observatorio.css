@@ -195,3 +195,20 @@
   .categorias { grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: var(--space-md); }
   .explorar { padding: var(--space-md); }
 }
+
+/* Todo el recuadro «Fallando ahora» toma el color de lo que pasa: rojo si algo está caído, ámbar si solo hay problemas.
+   Las filas dejan de ser parches: quedan transparentes, separadas por líneas y con una barra del color de cada una. */
+.ahora--caido { --tono: var(--down); }
+.ahora--problemas { --tono: var(--warn); }
+.ahora--caido, .ahora--problemas { background: color-mix(in oklab, var(--tono) 30%, var(--surface-1)); border-block-start-color: var(--tono); }
+.ahora--caido { background: color-mix(in oklab, var(--tono) 52%, var(--surface-1)); }
+:is(.ahora--caido, .ahora--problemas) .label, :is(.ahora--caido, .ahora--problemas) .ahora__cabeza h2 { color: var(--text); }
+:is(.ahora--caido, .ahora--problemas) .feed { border-block-start: 0; }
+:is(.ahora--caido, .ahora--problemas) .feed__item { background: transparent; border-block-end: var(--hair) solid color-mix(in oklab, var(--text) 18%, transparent); }
+:is(.ahora--caido, .ahora--problemas) .feed__item + .feed__item { margin-block-start: 0; }
+:is(.ahora--caido, .ahora--problemas) .feed__item:last-child { border-block-end: 0; }
+:is(.ahora--caido, .ahora--problemas) .feed__item.row-problemas, :is(.ahora--caido, .ahora--problemas) .feed__item.row-degradado .st { color: var(--text); }
+:is(.ahora--caido, .ahora--problemas) .feed__item.row-problemas .st, :is(.ahora--caido, .ahora--problemas) .feed__item.row-degradado .st { color: var(--text); }
+:is(.ahora--caido, .ahora--problemas) .feed__nombre a, :is(.ahora--caido, .ahora--problemas) .feed__evidencia p, :is(.ahora--caido, .ahora--problemas) .feed__estado .meta, :is(.ahora--caido, .ahora--problemas) .slow-line { color: var(--text); }
+:is(.ahora--caido, .ahora--problemas) .slow-line a { color: var(--text); }
+:is(.ahora--caido, .ahora--problemas) .feed__item--volvio { opacity: .8; }

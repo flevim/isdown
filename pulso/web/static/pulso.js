@@ -46,6 +46,14 @@
             if (st && volvio) st.textContent = "Volvió a funcionar";
           }
         });
+        // El recuadro «Fallando ahora» sigue el color de lo que queda fallando en la lista.
+        var recuadro = document.querySelector("[data-fallando]");
+        if (recuadro) {
+          var activas = Array.from(recuadro.querySelectorAll(".feed__item:not(.feed__item--volvio)"));
+          var hayCaido = activas.some(function (f) { return f.classList.contains("row-caido"); });
+          recuadro.classList.toggle("ahora--caido", hayCaido);
+          recuadro.classList.toggle("ahora--problemas", !hayCaido && activas.length > 0);
+        }
         contar(data.servicios);
         pintarBarra(data.servicios);
         stamp(data.generado);

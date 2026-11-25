@@ -103,7 +103,8 @@
   </figure>
 </section>
 
-<section class="ahora" aria-labelledby="h-fallando">
+{% set hay_caido = fallando|selectattr('st.state', 'equalto', 'caido')|list|length > 0 %}
+<section class="ahora ahora--fallas{{ ' ahora--caido' if hay_caido else (' ahora--problemas' if fallando) }}" aria-labelledby="h-fallando" data-fallando>
   <div class="ahora__cabeza">
     <h2 id="h-fallando" class="label">Fallando ahora</h2>
   </div>
