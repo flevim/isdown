@@ -180,3 +180,13 @@
   .pago-flujo__paso:has(details[open]):not(:last-child)::after { animation: none; }
   .pago-flujo summary { transition: none; }
 }
+
+/* Lo más reciente en pagos: el aviso oficial más nuevo de las últimas 2 horas, con el color de lo que
+   informa (problema en curso, mantención o resuelto). Si no hay nada reciente, todo queda igual. */
+:is(.pago-aviso--actual, .pago-alertas__actual, .pago-historial__item--actual) { --tono: var(--warn); }
+:is(.pago-aviso--mantenimiento, .pago-alertas__actual--mantenimiento) { --tono: var(--maint); }
+:is(.pago-aviso--operativo, .pago-alertas__actual--operativo, .pago-historial__item--actual) { --tono: var(--up); }
+.pago-aviso--actual { padding-inline: var(--space-md); background: color-mix(in oklch, var(--tono) 13%, var(--surface-1)); border-block-start: 0; border-inline-start: 3px solid var(--tono); border-radius: 0 var(--radius-surface) var(--radius-surface) 0; }
+.pago-aviso__marca, .pago-alertas__marca, .pago-historial__marca { color: var(--tono); font-size: var(--text-sm); font-weight: 500; }
+.pago-alertas__actual { padding-inline: var(--space-sm); background: color-mix(in oklch, var(--tono) 13%, transparent); box-shadow: inset 3px 0 var(--tono); }
+.pago-alertas__marca { display: block; }

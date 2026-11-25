@@ -13,7 +13,7 @@
 {% if pago.avisos_actuales %}
 <section class="pago-seccion" aria-labelledby="pago-activos">
   <h2 id="pago-activos">Avisos oficiales activos y programados</h2>
-  {% for aviso in pago.avisos_actuales %}{{ aviso_pago(aviso, pago.fuente) }}{% endfor %}
+  {% for aviso in pago.avisos_actuales %}{{ aviso_pago(aviso, pago.fuente, destacar=loop.first) }}{% endfor %}
 </section>
 {% endif %}
 
@@ -55,9 +55,11 @@
 <section class="pago-seccion pago-historial" aria-labelledby="pago-cerrados">
   <h2 id="pago-cerrados">Avisos cerrados por el proveedor</h2>
   {% for aviso in pago.recientes %}
-  <details class="pago-historial__item">
-    <summary>{{ aviso.titulo }}{% if aviso.actualizado %} <time class="meta" datetime="{{ aviso.actualizado }}">{{ aviso.actualizado|hora_cl }} (Chile)</time>{% endif %}</summary>
-    {{ aviso_pago(aviso, pago.fuente) }}
+  {# Sin avisos activos, el cierre más reciente (últimas 2 h) es lo actual: se destaca y queda abierto. #}
+  {% set cierre_actual = loop.first and not pago.avisos_actuales and reciente(aviso.actualizado) %}
+  <details class="pago-historial__item{{ ' pago-historial__item--actual' if cierre_actual }}"{% if cierre_actual %} open{% endif %}>
+    <summary>{% if cierre_actual %}<span class="pago-historial__marca">Resuelto hace poco: </span>{% endif %}{{ aviso.titulo }}{% if aviso.actualizado %} <time class="meta" datetime="{{ aviso.actualizado }}">{{ aviso.actualizado|hora_cl }} (Chile)</time>{% endif %}</summary>
+    {{ aviso_pago(aviso, pago.fuente, destacar=cierre_actual) }}
   </details>
   {% endfor %}
 </section>

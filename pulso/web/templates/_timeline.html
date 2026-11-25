@@ -1,7 +1,10 @@
+{# La última actualización se destaca con el color de su estado mientras el incidente sigue abierto
+   o si es de las últimas 2 horas. Si no hay nada reciente, la línea de tiempo queda igual. #}
 {% macro timeline(inc) -%}
 <ol class="timeline">
   {% for e in inc.timeline or [] %}
-  <li class="timeline__item timeline__item--{{ e.estado }}"><time datetime="{{ e.ts }}">{{ e.ts|hora_cl }}</time><span>{{ e.texto|publico }}</span></li>
+  {% set actual = loop.last and (not inc.ended_at or reciente(e.ts)) %}
+  <li class="timeline__item timeline__item--{{ e.estado }}{{ ' timeline__item--actual' if actual }}"{% if actual %} aria-current="true"{% endif %}><time datetime="{{ e.ts }}">{{ e.ts|hora_cl }}</time><span>{% if actual %}<span class="timeline__marca">Lo más reciente. </span>{% endif %}{{ e.texto|publico }}</span></li>
   {% endfor %}
   {% if not inc.ended_at %}<li class="timeline__item timeline__item--abierto"><span class="timeline__ahora">Ahora</span><span>Seguimos observando.</span></li>{% endif %}
 </ol>

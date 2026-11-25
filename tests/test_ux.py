@@ -112,3 +112,49 @@ def test_recuperados_ignora_microcortes(client):
         db.add(Incident(service_id=sid, started_at=utcnow() - timedelta(minutes=4),
                         recovered_at=utcnow() - timedelta(minutes=3), peak_state="caido", timeline=[]))
     assert "Recuperados en las últimas 2 horas" not in client.get("/").text
+
+
+def test_linea_de_tiempo_destaca_lo_mas_reciente(client):
+    sid = _estado("github", "caido", since_min=12)
+    ahora = utcnow()
+    with session_scope() as db:
+        db.add(Incident(service_id=sid, started_at=ahora - timedelta(minutes=12), peak_state="caido",
+                        timeline=[{"ts": (ahora - timedelta(minutes=12)).isoformat(), "estado": "problemas", "texto": "Empezó."},
+                                  {"ts": (ahora - timedelta(minutes=6)).isoformat(), "estado": "caido", "texto": "Confirmado."}]))
+    html = client.get("/s/github").text
+    assert html.count("timeline__item--actual") == 1 and "timeline__item--caido timeline__item--actual" in html
+    assert "Lo más reciente." in html
+
+
+def test_linea_de_tiempo_vieja_queda_igual(client):
+    sid = _estado("github", "operativo", since_min=600)
+    viejo = utcnow() - timedelta(hours=20)
+    with session_scope() as db:
+        db.add(Incident(service_id=sid, started_at=viejo, ended_at=viejo + timedelta(minutes=30), peak_state="caido",
+                        recovered_at=viejo + timedelta(minutes=25),
+                        timeline=[{"ts": viejo.isoformat(), "estado": "caido", "texto": "Empezó."}]))
+    html = client.get("/s/github").text
+    assert "timeline__item--actual" not in html and "Lo más reciente" not in html
+
+
+def test_pagos_destaca_el_aviso_mas_reciente(client):
+    from pulso.models import PaymentStatus
+    from pulso.pagos import PROVEEDORES
+    prov = PROVEEDORES["mercado-pago"]
+    ahora = utcnow()
+
+    def aviso(i, hace_min):
+        t = (ahora - timedelta(minutes=hace_min)).isoformat()
+        return {"id": f"a{i}", "titulo": f"Aviso {i}", "estado": "identified", "url": prov["url"], "desde": t,
+                "actualizado": t, "relevante": True, "mantencion": False, "alcance": "Chile",
+                "funciones": ["Avisos de confirmación de pago"], "componentes": ["tdsv6blpx0fs"],
+                "novedades": [{"fecha": t, "estado": "En investigación", "texto": f"Texto {i}"}]}
+    with session_scope() as db:
+        svc = db.query(Service).filter_by(slug="mercado-pago").one()
+        comps = {c: "operational" for c in prov["funciones"]}
+        db.add(PaymentStatus(service_id=svc.id, fetched_at=ahora, components=comps,
+                             active=[aviso(1, 20), aviso(2, 300)], recent=[]))
+    html = client.get("/s/mercado-pago").text
+    assert html.count("pago-aviso--actual") == 1 and 'pago-aviso--actual pago-aviso--problemas" id="aviso-a1"' in html
+    portada_pagos = client.get("/pagos/chile").text
+    assert portada_pagos.count("pago-alertas__actual--problemas") == 1

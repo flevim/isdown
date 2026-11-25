@@ -1,10 +1,13 @@
-{% macro aviso_pago(aviso, proveedor, sin_novedades=false) %}
-<article class="pago-aviso" id="aviso-{{ aviso.id }}">
+{# destacar: solo el aviso más reciente de la lista; además debe ser de las últimas 2 horas. #}
+{% macro aviso_pago(aviso, proveedor, sin_novedades=false, destacar=false) %}
+{% set actual = destacar and not sin_novedades and reciente(aviso.actualizado or aviso.desde) %}
+<article class="pago-aviso{{ ' pago-aviso--actual pago-aviso--' ~ tono_aviso(aviso) if actual }}" id="aviso-{{ aviso.id }}"{% if actual %} aria-current="true"{% endif %}>
   <header>
     <h3>{{ aviso.titulo }}</h3>
     <p class="meta pago-etiqueta">{% if aviso.etiqueta %}{{ aviso.etiqueta }}. {% endif %}{{ aviso.alcance }}</p>
   </header>
   <p class="pago-alcance">{{ aviso.funciones|join(', ') }}</p>
+  {% if actual %}<p class="pago-aviso__marca">Lo más reciente{% if aviso.novedades %}, {{ aviso.novedades[0].fecha|hora_cl }} (Chile){% endif %}</p>{% endif %}
   {% if aviso.novedades %}<p class="pago-mensaje">{{ aviso.novedades[0].texto }}</p>{% endif %}
   <div class="meta pago-aviso__fuente">
     <a href="{{ aviso.url }}" rel="noopener">Aviso oficial de {{ proveedor }}</a>

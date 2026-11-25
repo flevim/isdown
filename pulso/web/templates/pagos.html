@@ -58,7 +58,9 @@
       {% if ficha.alertas %}
       <ul class="pago-alertas" aria-label="Avisos oficiales vigentes">
         {% for aviso in ficha.alertas %}
-        <li>
+        {% set actual = loop.first and reciente(aviso.actualizado or aviso.desde) %}
+        <li{% if actual %} class="pago-alertas__actual pago-alertas__actual--{{ tono_aviso(aviso) }}" aria-current="true"{% endif %}>
+          {% if actual %}<span class="pago-alertas__marca">Lo más reciente</span>{% endif %}
           <a href="/s/{{ ficha.slug }}#aviso-{{ aviso.id }}">{{ aviso.titulo }}</a>
           <span class="meta">{{ aviso.funciones|join(', ') }}{% if aviso.actualizado %}. Actualizado <time datetime="{{ aviso.actualizado }}">{{ aviso.actualizado|hora_cl }}</time> (Chile){% endif %}</span>
         </li>

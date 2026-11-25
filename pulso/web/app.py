@@ -80,6 +80,7 @@ templates.env.globals.update(LABELS=LABELS, COUNTRY=COUNTRY, provider_name=provi
                              alerta_global=alerta.actual, estado_datos=salud.actual, official_url=official_url,
                              duracion_incidente=tiempos.duracion, recuperacion_incidente=tiempos.recuperacion,
                              PUBLIC_URL=get_settings().public_url.rstrip("/"))
+templates.env.globals.update(reciente=lambda v: reciente(v), tono_aviso=lambda a: tono_aviso(a))
 
 
 def _fmt(dt: datetime | None) -> str:
@@ -189,6 +190,27 @@ def volvio(inc: Incident | None, state: str, now: datetime, horas: int = 6) -> d
     return {"ts": vuelta, "hace": _ago(vuelta), "duracion": tiempos.duracion(inc), "peor": inc.peak_state,
             "minutos": int((vuelta - aware(inc.started_at)).total_seconds() // 60),
             "incidente": inc.id, "reciente": now - vuelta <= timedelta(hours=2)}
+
+
+RECIENTE = timedelta(hours=2)  # una actualización se destaca como «lo más reciente» durante este tiempo
+
+
+def reciente(valor) -> bool:
+    """¿La fecha (datetime o texto ISO) es de las últimas 2 horas? Sin fecha válida: no."""
+    if not valor:
+        return False
+    try:
+        dt = aware(datetime.fromisoformat(valor) if isinstance(valor, str) else valor)
+    except (TypeError, ValueError):
+        return False
+    return timedelta(0) <= utcnow() - dt <= RECIENTE
+
+
+def tono_aviso(aviso: dict) -> str:
+    """Color de un aviso oficial de pagos: resuelto, mantenimiento o problema en curso."""
+    if aviso.get("estado") in pagos.CERRADOS:
+        return "operativo"
+    return "mantenimiento" if aviso.get("mantencion") else "problemas"
 
 
 def titular_servicio(nombre: str, state: str, since) -> str:
