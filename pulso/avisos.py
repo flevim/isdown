@@ -13,7 +13,7 @@ from sqlalchemy.orm import Session
 from .config import get_settings
 from .db import aware, session_scope, utcnow
 from .incidentes import duracion
-from .models import (Incident, OperatorNotice, SchedulerRun, Service, ServiceState, TelegramChat, TelegramDelivery,
+from .models import (Incident, OperatorNotice, OperatorPaymentNotice, PaymentStatus, SchedulerRun, Service, ServiceState, TelegramChat, TelegramDelivery,
                      TelegramFollow, TelegramLink)
 from .pagos import PROVEEDORES
 
@@ -341,6 +341,65 @@ def _operador(s: Session, now: datetime) -> int:
     return enviados
 
 
+def _problemas_de_pago(fuente: PaymentStatus | None, slug: str, now: datetime) -> dict[str, str] | None:
+    """{clave: texto} de lo que el proveedor informa como problema ahora. None si la fuente no está al día
+    (sin lectura reciente no se afirma nada: ni apertura ni cierre)."""
+    from .pagos import ficha
+
+    f = ficha(slug, fuente, now)
+    if not f["vigente"]:
+        return None
+    if f["tono"] != "problemas":
+        return {}
+    # La interrupción mayor del componente principal ya abre una alerta confirmada (nivel 1).
+    if (fuente.components or {}).get(f["principal"]) == "major_outage":
+        return {}
+    aviso = f["aviso_principal"]
+    if aviso:
+        clave = f"aviso:{aviso['id']}"
+        detalle = f"{aviso['titulo']}" + (f" ({aviso['alcance']})" if aviso.get("alcance") else "")
+    else:
+        funcion = next((x for x in f["funciones"] if x["codigo"] in ("degraded_performance", "partial_outage")), None)
+        clave = f"funcion:{funcion['nombre'] if funcion else 'principal'}"
+        detalle = f"{funcion['nombre']}: {funcion['estado'].lower()}" if funcion else ""
+    return {clave: f["titular"] + (f"\n{detalle}" if detalle else "")}
+
+
+def _operador_pagos(s: Session, now: datetime) -> int:
+    """Problemas parciales o degradación que informa un proveedor de pagos: solo al operador.
+    Un aviso por problema del proveedor y otro cuando deja de informarlo."""
+    from .pagos import PROVEEDORES as PAGOS
+
+    cfg = get_settings()
+    chat = cfg.telegram_chat_id
+    if not chat or cfg.operator_alert_minutes <= 0:
+        return 0
+    base = cfg.public_url.rstrip("/")
+    fuentes = dict(s.execute(select(Service.slug, PaymentStatus).join(PaymentStatus, PaymentStatus.service_id == Service.id)
+                             .where(Service.slug.in_(PAGOS))).all())
+    abiertos = {(n.slug, n.clave): n for n in s.scalars(select(OperatorPaymentNotice).where(OperatorPaymentNotice.closed_at.is_(None)))}
+    enviados = 0
+    for slug, prov in PAGOS.items():
+        actuales = _problemas_de_pago(fuentes.get(slug), slug, now)
+        if actuales is None:
+            continue
+        for clave, texto in actuales.items():
+            if (slug, clave) in abiertos or s.get(OperatorPaymentNotice, (slug, clave)) is not None:
+                continue
+            mensaje = f"🟡 Pagos: {texto}\nInformado por {prov['fuente']} en su página oficial.\n{base}/s/{slug}"
+            if _send(chat, mensaje) != 200:
+                return enviados
+            s.add(OperatorPaymentNotice(slug=slug, clave=clave, texto=texto[:300], opened_at=now))
+            enviados += 1
+        for (n_slug, clave), aviso in abiertos.items():
+            if n_slug == slug and clave not in actuales:
+                if _send(chat, f"🟢 Pagos: {prov['nombre']} ya no informa ese problema ({clave.split(':', 1)[1]})\n{base}/s/{slug}") != 200:
+                    return enviados
+                aviso.closed_at = now
+                enviados += 1
+    return enviados
+
+
 def task_telegram() -> dict:
     username = bot_username()
     if not (username or enabled()):
@@ -351,5 +410,5 @@ def task_telegram() -> dict:
             return {"avisos": 0}
         replies = _poll(s, now, username) if username else {}
         avisos = _deliver(s, now, replies, username)
-        operador = _operador(s, now) if enabled() else 0
+        operador = (_operador(s, now) + _operador_pagos(s, now)) if enabled() else 0
         return {"avisos": avisos, **({"operador": operador} if operador else {})}

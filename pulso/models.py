@@ -196,6 +196,16 @@ class OperatorNotice(Base):
     closed_at: Mapped[datetime | None] = mapped_column(TZ, nullable=True)
 
 
+class OperatorPaymentNotice(Base):
+    """Aviso al operador por un problema de pagos que informa el proveedor (parcial o degradado)."""
+    __tablename__ = "operator_payment_notices"
+    slug: Mapped[str] = mapped_column(String(40), primary_key=True)
+    clave: Mapped[str] = mapped_column(String(160), primary_key=True)  # aviso:<id> o funcion:<nombre>
+    texto: Mapped[str] = mapped_column(String(300), default="")
+    opened_at: Mapped[datetime] = mapped_column(TZ)
+    closed_at: Mapped[datetime | None] = mapped_column(TZ, nullable=True)
+
+
 class Correction(Base):
     __tablename__ = "corrections"
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
