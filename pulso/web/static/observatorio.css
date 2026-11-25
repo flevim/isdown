@@ -151,3 +151,23 @@
 .recuperados__tabla th[scope="row"] { font-weight: 400; color: var(--text); }
 .recuperados__tabla td .st { font-size: var(--text-sm); }
 .recuperados__tabla tbody tr:last-child :is(th, td) { border-block-end: 0; }
+
+/* Lo que falla se nota: fondo rojo si está caído, ámbar si tiene problemas o va lento (pedido del dueño). */
+.feed__item.row-caido { background: color-mix(in oklab, var(--down) 46%, var(--surface-1)); box-shadow: inset 4px 0 var(--down); }
+.feed__item:is(.row-problemas, .row-degradado) { background: color-mix(in oklab, var(--warn) 24%, var(--surface-1)); box-shadow: inset 4px 0 var(--warn); }
+.feed__item.row-caido .feed__nombre a, .feed__item.row-caido .st { color: var(--text); }
+.feed__item.row-caido .st::before { background: var(--down); }
+.feed__item.row-caido .meta, .feed__item.row-caido .fuente { color: var(--text); }
+.feed__item.row-caido .st::before { background: var(--text); }
+:is(.pagos-portada--problemas, .pagos-portada--grave) .pago-veredicto { color: var(--text); }
+.feed__item.row-caido .fuente { border-inline-start-color: color-mix(in oklab, var(--text) 40%, transparent); }
+.feed__item + .feed__item { margin-block-start: var(--space-2xs); }
+.feed__item--volvio { background: transparent !important; box-shadow: inset 4px 0 var(--up) !important; opacity: .75; }
+.feed__item--volvio .st { color: var(--up) !important; }
+
+/* Problema en pagos: el bloque de la portada se tiñe; rojo si el proveedor informa interrupción mayor. */
+.pagos-portada--problemas { --tono: var(--warn); }
+.pagos-portada--grave { --tono: var(--down); }
+:is(.pagos-portada--problemas, .pagos-portada--grave) { background: color-mix(in oklab, var(--tono) 28%, var(--surface-1)); border-block: 0; box-shadow: inset 4px 0 var(--tono); }
+:is(.pagos-portada--problemas, .pagos-portada--grave) h2 { color: var(--text); }
+.pagos-portada--grave .pago-veredicto { color: var(--text); }

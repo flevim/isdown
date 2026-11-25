@@ -37,6 +37,13 @@
           if (rowState) el.classList.replace(rowState, "row-" + s.estado);
           var st = el.querySelector("[data-state]");
           if (st) { st.className = "st st-" + s.estado; st.textContent = LABELS[s.estado] || s.estado; }
+          // En «Fallando ahora», un servicio que se recupera no puede decir solo «Funciona» dentro de la
+          // lista de fallas: se marca «Volvió a funcionar» y se atenúa hasta la próxima recarga.
+          if (el.classList.contains("feed__item")) {
+            var volvio = s.estado === "operativo";
+            el.classList.toggle("feed__item--volvio", volvio);
+            if (st && volvio) st.textContent = "Volvió a funcionar";
+          }
         });
         contar(data.servicios);
         stamp(data.generado);

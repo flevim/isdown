@@ -154,7 +154,7 @@
 .timeline__item:is(.timeline__item--problemas, .timeline__item--degradado) { --hito: var(--warn); }
 .timeline__item--mantenimiento { --hito: var(--maint); }
 .timeline__item--caido { --hito: var(--down); }
-.timeline__item--actual { background: color-mix(in oklch, var(--hito) 11%, transparent); border-inline-start-color: var(--hito) !important; }
+.timeline__item--actual { background: color-mix(in oklab, var(--hito) 11%, transparent); border-inline-start-color: var(--hito) !important; }
 .timeline__item--actual > time, .timeline__marca { color: var(--hito); }
 .timeline__marca { font-weight: 500; }
-.timeline__item--actual::before { box-shadow: 0 0 0 4px color-mix(in oklch, var(--hito) 28%, transparent); }
+.timeline__item--actual::before { box-shadow: 0 0 0 4px color-mix(in oklab, var(--hito) 28%, transparent); }

@@ -158,3 +158,25 @@ def test_pagos_destaca_el_aviso_mas_reciente(client):
     assert html.count("pago-aviso--actual") == 1 and 'pago-aviso--actual pago-aviso--problemas" id="aviso-a1"' in html
     portada_pagos = client.get("/pagos/chile").text
     assert portada_pagos.count("pago-alertas__actual--problemas") == 1
+
+
+@pytest.mark.parametrize("estado,clase", [("degraded_performance", "pagos-portada--problemas"),
+                                          ("major_outage", "pagos-portada--grave")])
+def test_pagos_con_problemas_se_destacan(client, estado, clase):
+    from pulso.models import PaymentStatus
+    from pulso.pagos import PROVEEDORES
+    prov = PROVEEDORES["transbank"]
+    with session_scope() as db:
+        svc = db.query(Service).filter_by(slug="transbank").one()
+        comps = {c: "operational" for c in prov["funciones"]}
+        comps[prov["principal"]] = estado
+        db.add(PaymentStatus(service_id=svc.id, fetched_at=utcnow(), components=comps, active=[], recent=[]))
+    portada = client.get("/").text
+    assert clase in portada and "Problemas en pagos ahora" in portada
+    tarjeta = "pago-proveedor--grave" if estado == "major_outage" else "pago-proveedor--problemas"
+    assert tarjeta in client.get("/pagos/chile").text
+
+
+def test_pagos_sin_problemas_quedan_igual(client):
+    portada = client.get("/").text
+    assert "pagos-portada--" not in portada and "Estado de pagos en Chile" in portada

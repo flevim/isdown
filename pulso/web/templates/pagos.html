@@ -46,7 +46,8 @@
 <section class="pago-directorio" aria-labelledby="pasarelas-pago">
   <h2 id="pasarelas-pago">Pasarelas monitoreadas</h2>
   {% for ficha in fichas %}
-  <article class="pago-proveedor">
+  {% set grave = ficha.tono == 'problemas' and ficha.funciones|selectattr('codigo', 'equalto', 'major_outage')|list %}
+  <article class="pago-proveedor{{ ' pago-proveedor--grave' if grave else (' pago-proveedor--problemas' if ficha.tono == 'problemas') }}">
     <div class="pago-proveedor__lectura">
       <h3><a href="/s/{{ ficha.slug }}">{{ ficha.nombre }}</a></h3>
       <p class="pago-veredicto pago-veredicto--{{ ficha.tono }}">{{ ficha.titular }}</p>

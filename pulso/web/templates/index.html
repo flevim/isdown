@@ -150,9 +150,11 @@
 </section>
 {% endif %}
 
-<aside class="pagos-portada" aria-labelledby="h-pagos-chile">
+{% set pagos_grave = pagos_afectados|selectattr('tono', 'equalto', 'problemas')|map(attribute='funciones')|sum(start=[])|selectattr('codigo', 'equalto', 'major_outage')|list %}
+{% set con_problemas = pagos_afectados|selectattr('tono', 'equalto', 'problemas')|list %}
+<aside class="pagos-portada{{ ' pagos-portada--grave' if pagos_grave else (' pagos-portada--problemas' if con_problemas) }}" aria-labelledby="h-pagos-chile">
   <div>
-    <h2 id="h-pagos-chile">Estado de pagos en Chile</h2>
+    <h2 id="h-pagos-chile">{{ 'Problemas en pagos ahora' if con_problemas else 'Estado de pagos en Chile' }}</h2>
     {% if pagos_afectados %}
       {% for ficha in pagos_afectados %}
       {% set aviso = ficha.aviso_principal %}

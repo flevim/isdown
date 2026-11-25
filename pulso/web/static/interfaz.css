@@ -137,7 +137,7 @@ td.state .st { white-space: nowrap; }
 .cl-map__cell { align-self: stretch; min-height: 1.15rem; border-inline: var(--hair) solid var(--line); background: var(--surface-1); }
 .cl-map__row--0 { color: var(--muted); }
 .cl-map__row--1 .cl-map__cell { background: var(--point-lo); }
-.cl-map__row--2 .cl-map__cell { background: color-mix(in oklch, var(--point-mid) 60%, var(--point-lo)); }
+.cl-map__row--2 .cl-map__cell { background: color-mix(in oklab, var(--point-mid) 60%, var(--point-lo)); }
 .cl-map__row--3 .cl-map__cell { background: var(--point-mid); }
 .cl-map__row--4 .cl-map__cell { background: var(--point-hi); }
 .cl-map__n { font-family: var(--font-mono); }
