@@ -365,9 +365,16 @@ def _problemas_de_pago(fuente: PaymentStatus | None, slug: str, now: datetime) -
     return {clave: f["titular"] + (f"\n{detalle}" if detalle else "")}
 
 
+# Primera lectura en que apareció cada problema de pagos: {(slug, clave): fetched_at}. Se avisa recién
+# cuando sigue en una lectura posterior, así un aviso que el proveedor abre y cierra de inmediato, o una
+# lectura vieja tras un reinicio, no genera un par apertura/cierre. Vive en memoria: el programador es
+# un solo proceso y, si se reinicia, solo se demora una lectura.
+_PAGOS_VISTOS: dict[tuple[str, str], datetime] = {}
+
+
 def _operador_pagos(s: Session, now: datetime) -> int:
     """Problemas parciales o degradación que informa un proveedor de pagos: solo al operador.
-    Un aviso por problema del proveedor y otro cuando deja de informarlo."""
+    Un aviso por problema del proveedor (confirmado en dos lecturas) y otro cuando deja de informarlo."""
     from .pagos import PROVEEDORES as PAGOS
 
     cfg = get_settings()
@@ -383,9 +390,15 @@ def _operador_pagos(s: Session, now: datetime) -> int:
         actuales = _problemas_de_pago(fuentes.get(slug), slug, now)
         if actuales is None:
             continue
+        leida = aware(fuentes[slug].fetched_at)
+        for llave in [k for k in _PAGOS_VISTOS if k[0] == slug and k[1] not in actuales]:
+            del _PAGOS_VISTOS[llave]  # ya no aparece: si vuelve, se cuenta desde cero
         for clave, texto in actuales.items():
             if (slug, clave) in abiertos or s.get(OperatorPaymentNotice, (slug, clave)) is not None:
                 continue
+            primera = _PAGOS_VISTOS.setdefault((slug, clave), leida)
+            if primera == leida:
+                continue  # visto en una sola lectura: se espera la siguiente
             mensaje = f"🟡 Pagos: {texto}\nInformado por {prov['fuente']} en su página oficial.\n{base}/s/{slug}"
             if _send(chat, mensaje) != 200:
                 return enviados

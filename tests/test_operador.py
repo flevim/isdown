@@ -109,8 +109,31 @@ def _aviso_mp():
              "alcance": "Chile", "funciones": ["Avisos de confirmación de pago"], "componentes": ["tdsv6blpx0fs"]}]
 
 
+@pytest.fixture(autouse=True)
+def _sin_memoria():
+    avisos._PAGOS_VISTOS.clear()
+
+
+def _dos_lecturas(**kw):
+    """El aviso exige que el problema siga en una lectura posterior de la página oficial."""
+    _pago(hace_min=3, **kw)
+    with session_scope() as s:
+        assert avisos._operador_pagos(s, utcnow()) == 0
+    _pago(hace_min=1, **kw)
+
+
+def test_pagos_espera_una_segunda_lectura(operador):
+    _pago(componentes={"tdsv6blpx0fs": "degraded_performance"}, activos=_aviso_mp(), hace_min=3)
+    with session_scope() as s:
+        assert avisos._operador_pagos(s, utcnow()) == 0
+    _pago(activos=[], hace_min=1)  # el proveedor lo cerró antes de la segunda lectura
+    with session_scope() as s:
+        assert avisos._operador_pagos(s, utcnow()) == 0
+    assert operador == []
+
+
 def test_pagos_avisa_problema_parcial_una_vez_y_su_fin(operador):
-    _pago(componentes={"tdsv6blpx0fs": "degraded_performance"}, activos=_aviso_mp())
+    _dos_lecturas(componentes={"tdsv6blpx0fs": "degraded_performance"}, activos=_aviso_mp())
     with session_scope() as s:
         assert avisos._operador_pagos(s, utcnow()) == 1
     with session_scope() as s:
@@ -124,7 +147,7 @@ def test_pagos_avisa_problema_parcial_una_vez_y_su_fin(operador):
 
 
 def test_pagos_degradacion_sin_aviso_oficial(operador):
-    _pago(slug="transbank", componentes={PROVEEDORES["transbank"]["principal"]: "partial_outage"})
+    _dos_lecturas(slug="transbank", componentes={PROVEEDORES["transbank"]["principal"]: "partial_outage"})
     with session_scope() as s:
         assert avisos._operador_pagos(s, utcnow()) == 1
     assert "Webpay Plus" in operador[0][1]
