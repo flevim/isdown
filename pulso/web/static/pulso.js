@@ -101,7 +101,10 @@
     var tono = caidos ? "down" : problemas ? "warn" : "up";
     chip.className = "slab__estado slab__estado--" + tono;
     chip.setAttribute("href", partes.length ? "/incidentes" : "/");
-    chip.querySelector("[data-barra-texto]").textContent = partes.length ? partes.join(", ") : "Todo funciona";
+    var completo = partes.length ? partes.join(", ") : "Todo funciona";
+    chip.querySelector("[data-barra-texto]").textContent = partes.length ? partes[0] : "Todo funciona";  // la barra muestra lo más grave
+    chip.setAttribute("title", completo);
+    chip.setAttribute("aria-label", completo + (partes.length ? ". Ver incidentes" : ""));
   }
 
   // Hora de la última actualización, junto al botón "Actualizar" (que recarga la página).

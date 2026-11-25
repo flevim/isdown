@@ -29,6 +29,15 @@ def texto(caidos: int, problemas: int) -> str:
     return ", ".join(partes)
 
 
+def partes(caidos: int, problemas: int) -> tuple[str, str]:
+    """(lo más grave, el resto): «3 caídos» y «, 4 con problemas». El resto se oculta si falta espacio."""
+    completo = texto(caidos, problemas)
+    if caidos and problemas:
+        principal = texto(caidos, 0)
+        return principal, completo[len(principal):]
+    return completo, ""
+
+
 def calcular() -> dict | None:
     """None si el motor no tiene estados recientes (no se afirma nada)."""
     ahora = utcnow()
@@ -40,7 +49,9 @@ def calcular() -> dict | None:
         return None
     caidos = sum(e == "caido" for e in vigentes)
     problemas = sum(e in ("problemas", "degradado") for e in vigentes)
+    principal = partes(caidos, problemas)[0]
     return {"caidos": caidos, "problemas": problemas, "texto": texto(caidos, problemas),
+            "principal": principal,
             "tono": "down" if caidos else "warn" if problemas else "up",
             "url": "/incidentes" if (caidos or problemas) else "/"}
 

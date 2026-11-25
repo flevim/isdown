@@ -215,3 +215,14 @@ def test_recuadro_fallando_toma_el_color_de_lo_que_pasa(client):
     _estado("github", "caido")
     html = client.get("/").text
     assert 'class="ahora ahora--fallas ahora--caido"' in html and "data-fallando" in html
+
+
+def test_barra_muestra_lo_mas_grave_y_el_detalle_en_el_titulo(client, monkeypatch):
+    from pulso import barra
+    from pulso.web.app import templates
+    monkeypatch.setitem(templates.env.globals, "estado_datos", lambda: None)  # datos al día: el indicador se muestra
+    assert barra.partes(3, 4) == ("3 caídos", ", 4 con problemas") and barra.partes(0, 4) == ("4 con problemas", "")
+    _estado("github", "caido")
+    _estado("whatsapp", "problemas")
+    html = client.get("/s/github").text
+    assert 'data-barra-texto>1 caído<' in html and 'title="1 caído, 1 con problemas"' in html
