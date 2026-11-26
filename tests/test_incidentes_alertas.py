@@ -45,9 +45,9 @@ def test_muestras_nuevas_redes_distintas_y_recuperacion_observada(monkeypatch):
         assert aware(inc.alert_ready_at) == t0 + timedelta(minutes=6)
         for minuto in range(7, 14):
             medir(db, svc, sondas, t0 + timedelta(minutes=minuto), "ok")
-        assert aware(inc.recovered_at) == t0 + timedelta(minutes=8)
-        assert aware(inc.ended_at) == t0 + timedelta(minutes=13)
-        assert duracion(inc) == "8 min"
+        assert aware(inc.recovered_at) == t0 + timedelta(minutes=7)
+        assert aware(inc.ended_at) == t0 + timedelta(minutes=12)
+        assert duracion(inc) == "7 min"
 
 
 def test_corte_breve_permanece_en_historial_sin_habilitar_aviso():
@@ -62,7 +62,37 @@ def test_corte_breve_permanece_en_historial_sin_habilitar_aviso():
         for minuto in range(2, 9):
             medir(db, svc, sondas, t0 + timedelta(minutes=minuto), "ok")
         inc = db.scalar(select(Incident))
-        assert inc.ended_at and inc.alert_ready_at is None and duracion(inc) == "3 min"
+        assert inc.ended_at and inc.alert_ready_at is None and duracion(inc) == "2 min"
+
+
+def test_recuperacion_parcial_no_cierra_incidente():
+    t0 = utcnow()
+    with session_scope() as db:
+        svc = nuevo_servicio(db)
+        sondas = [Region(name=name) for name in ("centro", "residencial")]
+        db.add_all(sondas)
+        medir(db, svc, sondas, t0 - timedelta(minutes=2), "ok")
+        for minuto in range(-1, 6):
+            medir(db, svc, sondas, t0 + timedelta(minutes=minuto), "timeout")
+        inc = db.scalar(select(Incident))
+        assert inc.alert_ready_at is not None
+        for minuto in range(6, 14):
+            fecha = t0 + timedelta(minutes=minuto)
+            sondas[1].last_seen_at = fecha
+            db.add(Check(service_id=svc.id, region=sondas[1].name, ts=fecha, kind="timeout"))
+            medir(db, svc, sondas[:1], fecha, "ok")
+            assert svc.state.state == "problemas"
+        assert inc.recovered_at is None and inc.ended_at is None and inc.alert_checked_at is None
+
+        for minuto in range(14, 22):
+            medir(db, svc, sondas[:1], t0 + timedelta(minutes=minuto), "ok")
+            assert svc.state.state == "problemas"
+        assert inc.recovered_at is None and inc.ended_at is None
+
+        for minuto in range(22, 28):
+            medir(db, svc, sondas, t0 + timedelta(minutes=minuto), "ok")
+        assert aware(inc.recovered_at) == t0 + timedelta(minutes=22)
+        assert aware(inc.ended_at) == t0 + timedelta(minutes=27)
 
 
 def test_fuente_antigua_no_califica_y_una_fresca_califica_de_inmediato():

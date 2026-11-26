@@ -16,7 +16,7 @@ Los detalles completos están en [estado.md](estado.md) (historial por fecha), [
 ```text
 Eres mi compañero técnico en "isdown", un sitio público tipo "¿Está caído X?" para Chile y
 Latinoamérica (bancos, apps, gobierno, telecos, proveedores de internet). Ya está publicado en
-https://isdown.duckdns.org. El código está en C:\Users\flevin\Documents\Pulso (el paquete Python se
+https://isdown.duckdns.org. El código está en <carpeta-del-proyecto> (el paquete Python se
 llama "pulso"; la marca pública es "isdown").
 
 Antes de hacer nada:
@@ -139,7 +139,7 @@ backlog que recomiendas.
 ### Cómo publicar un cambio
 
 ```bash
-cd /c/Users/flevin/Documents/Pulso
+cd <carpeta-del-proyecto>
 .venv/Scripts/python -m pytest -q
 ```
 
@@ -150,7 +150,7 @@ tar --exclude=__pycache__ -czf - pulso tests | ssh -i ~/.ssh/<llave-ssh> root@<I
 Si cambió el código de la sonda (`checker.py`), actualiza también la sonda del PC:
 
 ```bash
-cd /c/Users/flevin/Documents/Pulso/deploy/sonda && docker compose -p pulso-sonda-prod up -d --build
+cd <carpeta-del-proyecto>/deploy/sonda && docker compose -p pulso-sonda-prod up -d --build
 ```
 
 - Si cambian `catalog/*.toml` o `requirements.txt`, inclúyelos en el `tar`.

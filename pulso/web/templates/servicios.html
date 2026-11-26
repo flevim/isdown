@@ -14,18 +14,20 @@
       <input id="q" name="q" type="search" value="{{ q }}" placeholder="WhatsApp, BancoEstado, SII…" autocomplete="off">
     </div>
     <div class="directorio__campo">
-      <label for="pais-busqueda">País</label>
-      <select id="pais-busqueda" name="pais">
-        <option value="">Todos los países</option>
-        {% for code, name in COUNTRY.items() if code != 'global' %}<option value="{{ code }}" {% if pais == code %}selected{% endif %}>{{ name }}</option>{% endfor %}
-      </select>
-    </div>
-    <div class="directorio__campo">
       <label for="estado-busqueda">Estado</label>
       <select id="estado-busqueda" name="estado">{{ opciones_estado(estado) }}</select>
     </div>
+    {% if pais %}<input type="hidden" name="pais" value="{{ pais }}">{% endif %}
+    {% if pais and not con_globales %}<input type="hidden" name="globales" value="0">{% endif %}
     <button type="submit" class="btn btn--primary">Buscar</button>
   </form>
+  <nav class="paises" aria-label="Filtrar por país">
+    <span class="paises__titulo">País</span>
+    {% for o in opciones_pais %}
+    <a class="paises__op" href="{{ o.href }}" {% if o.activo %}aria-current="true"{% endif %}>{{ o.nombre }} <span class="paises__n">{{ o.n }}</span></a>
+    {% endfor %}
+    {% if enlace_globales %}<a class="paises__globales" href="{{ enlace_globales }}" role="switch" aria-checked="{{ 'true' if con_globales else 'false' }}">{{ 'Incluye' if con_globales else 'Sin' }} servicios globales</a>{% endif %}
+  </nav>
   <div class="refresh">
     <a href="" class="btn btn--quiet" data-actualizar>Actualizar</a>
     {% if cats %}<a href="#directorio" class="btn btn--quiet">Ir al directorio</a>{% endif %}

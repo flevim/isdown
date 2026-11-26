@@ -14,6 +14,7 @@ from .config import get_settings
 from .db import aware, session_scope, utcnow
 from .models import Service, ServiceState
 
+ALCANCE = ("CL", "global")  # la barra mira lo mismo que la portada: Chile y servicios globales
 _cache: dict = {"t": -1e9, "v": None}
 
 
@@ -43,7 +44,7 @@ def calcular() -> dict | None:
     ahora = utcnow()
     with session_scope() as s:
         filas = s.execute(select(ServiceState.state, ServiceState.updated_at).join(
-            Service, Service.id == ServiceState.service_id).where(Service.active.is_(True))).all()
+            Service, Service.id == ServiceState.service_id).where(Service.active.is_(True), Service.country.in_(ALCANCE))).all()
     vigentes = [estado for estado, actualizado in filas if ahora - aware(actualizado) <= salud.MOTOR_MAX_SILENCIO]
     if not vigentes:
         return None

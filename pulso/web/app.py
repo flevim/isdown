@@ -7,7 +7,7 @@ from __future__ import annotations
 
 import hashlib
 import hmac
-from collections import defaultdict
+from collections import Counter, defaultdict
 from contextlib import asynccontextmanager
 from datetime import datetime, timedelta
 from pathlib import Path
@@ -24,14 +24,14 @@ from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from .. import alerta, avisos, barra, catalog, geo, incidentes as tiempos, salud
+from .. import alerta, avisos, barra, catalog, evidencia, failover, geo, incidentes as tiempos, salud
 from ..config import get_settings
 from ..db import aware, create_all, get_db, session_scope, utcnow
-from .. import buscar, sondas, pagos, regiones_cl, reportes
+from .. import buscar, metricas, sondas, pagos, regiones_cl, reportes
 from ..models import Aggregate5m, Check, Correction, Dependency, ExternalSignal, Incident, OfficialStatus, PaymentStatus, Region, Report, Service, ServiceState
 from ..sources import noticias
 from ..sources.deps import PROVIDER_ALIASES, provider_name
-from ..status import LABELS, RANK, official_fresh
+from ..status import LABELS, RANK, detalle_medicion, official_fresh
 
 HERE = Path(__file__).parent
 CHECK_KINDS = {"ok", "bloqueado", "http_4xx", "http_5xx", "dns", "timeout", "conexion", "tls", "otro"}
@@ -183,8 +183,8 @@ RECUPERADO_MIN = 5  # minutos de falla para listar un servicio en «Recuperados�
 
 
 def volvio(inc: Incident | None, state: str, now: datetime, horas: int = 6) -> dict | None:
-    """Si el servicio ya responde y se recuperó hace poco: cuándo volvió y cuánto duró la falla."""
-    if state != "operativo" or inc is None:
+    """Cuándo se recuperó y cuánto duró la falla una vez confirmado el cierre."""
+    if state != "operativo" or inc is None or inc.ended_at is None:
         return None
     vuelta = tiempos.recuperacion(inc)
     if vuelta is None or now - vuelta > timedelta(hours=horas) or vuelta > now:
@@ -330,6 +330,24 @@ def _availability(s: Session, sid: int, now: datetime) -> list[dict]:
     return out
 
 
+def _ultimas_mediciones(db: Session, sid: int, now: datetime) -> dict[str, Check]:
+    orden = func.row_number().over(partition_by=Check.region, order_by=(Check.ts.desc(), Check.id.desc()))
+    recientes = select(Check.id, orden.label("orden")).where(
+        Check.service_id == sid, Check.ts <= now, Check.ts >= now - timedelta(minutes=8)
+    ).subquery()
+    return {c.region: c for c in db.scalars(select(Check).join(recientes, recientes.c.id == Check.id)
+                                          .where(recientes.c.orden == 1))}
+
+
+RESULTADOS_MEDICION = {
+    "ok": ("operativo", "Respondió"), "bloqueado": ("desconocido", "Acceso restringido a la sonda"),
+    "timeout": ("caido", "Sin respuesta"), "conexion": ("caido", "Error de conexión"),
+    "dns": ("caido", "Error de DNS"), "tls": ("caido", "Error de TLS"),
+    "http_5xx": ("caido", "Error del servidor"), "http_4xx": ("problemas", "Error de acceso"),
+    "otro": ("problemas", "Error de la medición"),
+}
+
+
 def _reports_series(s: Session, sid: int, now: datetime) -> list[int]:
     """Reportes por bloque de 15 min en las últimas 24 h (96 bloques)."""
     start = now - timedelta(hours=24)
@@ -382,6 +400,7 @@ def _regions_alive(db: Session) -> list[Region]:
             utcnow() - aware(r.last_seen_at) < timedelta(minutes=get_settings().region_alive_minutes)]
 
 
+ALCANCE_CHILE = ("CL", "global")  # lo que mira la portada por defecto
 FALLANDO = ("caido", "problemas")  # «Lento» va aparte, en una línea: no tapa lo que de verdad falla
 
 
@@ -393,13 +412,19 @@ def _fichas_pagos(db: Session, now: datetime) -> list[dict]:
 
 
 @app.get("/", response_class=HTMLResponse)
-def inicio(request: Request, q: str = "", pais: str = "", db: Session = Depends(get_db)):
-    """Portada «Ahora»: qué está fallando, los más reportados y tus servicios fijados."""
+def inicio(request: Request, q: str = "", pais: str = "", alcance: str = "", db: Session = Depends(get_db)):
+    """Portada «Ahora»: qué está fallando, los más reportados y tus servicios fijados.
+
+    Por defecto mira solo Chile y los servicios globales; `?alcance=todos` abre todos los países."""
     if q or pais:  # enlaces antiguos de búsqueda: la lista completa vive en /servicios
         return RedirectResponse("/servicios?" + urlencode({k: v for k, v in (("q", q), ("pais", pais)) if v}),
                                 status_code=307)
     now = utcnow()
     rows = _all_services(db)
+    todos_los_paises = alcance == "todos"
+    total_mundo = len(rows)
+    if not todos_los_paises:
+        rows = [r for r in rows if r[0].country in ALCANCE_CHILE]
     counts = defaultdict(int)
     for _, st in rows:
         counts[_state(st)] += 1
@@ -454,15 +479,31 @@ def inicio(request: Request, q: str = "", pais: str = "", db: Session = Depends(
         "titular": titular, "bajada": bajada, "hora": utcnow().astimezone(CHILE).strftime("%H:%M"),
         "fallando": fallando[:8], "mas_fallando": max(0, len(fallando) - 8), "counts": counts, "lentos": lentos, "cats": cats,
         "top_reportados": top_reportados, "mapa": _mapa_chile(db, now), "regions": _regions_alive(db), "total": len(rows),
-        "recuperados": recuperados,
+        "recuperados": recuperados, "alcance_todos": todos_los_paises, "total_mundo": total_mundo,
         "red": red_portada(db, rows, _state, [f["svc"].slug for f in fallando] + [x.slug for x in lentos])})
 
 
 @app.get("/servicios", response_class=HTMLResponse)
-def servicios(request: Request, q: str = "", pais: str = "", estado: str = "", db: Session = Depends(get_db)):
+def servicios(request: Request, q: str = "", pais: str = "", estado: str = "", globales: str = "",
+              db: Session = Depends(get_db)):
     rows = _all_services(db)
-    if pais:
-        rows = [r for r in rows if r[0].country in (pais, "global")]
+    pais = pais if pais in COUNTRY else ""
+    con_globales = globales != "0"  # con un país elegido, los globales se incluyen salvo que se pida lo contrario
+    por_pais = Counter(r[0].country for r in rows)
+
+    def enlace(codigo: str, incluir: bool = True) -> str:
+        datos = {"q": q, "pais": codigo, "estado": estado if estado in LABELS else "", "globales": "" if incluir else "0"}
+        return "/servicios?" + urlencode({k: v for k, v in datos.items() if v}) if any(datos.values()) else "/servicios"
+
+    opciones_pais = [{"codigo": "", "nombre": "Todos", "n": len(rows), "href": enlace(""), "activo": not pais}]
+    for codigo, nombre in COUNTRY.items():
+        n = por_pais.get(codigo, 0) + (por_pais.get("global", 0) if codigo not in ("global",) and con_globales else 0)
+        opciones_pais.append({"codigo": codigo, "nombre": nombre, "n": n, "activo": pais == codigo,
+                              "href": enlace(codigo, con_globales)})
+    if pais == "global":
+        rows = [r for r in rows if r[0].country == "global"]
+    elif pais:
+        rows = [r for r in rows if r[0].country == pais or (con_globales and r[0].country == "global")]
     aproximado = False
     if q:
         by_id = {r[0].id: r for r in rows}
@@ -480,7 +521,8 @@ def servicios(request: Request, q: str = "", pais: str = "", estado: str = "", d
     incidents = db.scalars(select(Incident).where(Incident.ended_at.is_(None)).order_by(Incident.started_at.desc())).all()
     return templates.TemplateResponse(request, "servicios.html", {
         "cats": cats, "incidents": incidents, "q": q, "pais": pais, "estado": estado, "aproximado": aproximado,
-        "regions": _regions_alive(db), "total": len(rows)})
+        "regions": _regions_alive(db), "total": len(rows), "opciones_pais": opciones_pais, "con_globales": con_globales,
+        "enlace_globales": enlace(pais, not con_globales) if pais and pais != "global" else ""})
 
 
 @app.get("/api/buscar")
@@ -524,17 +566,38 @@ def servicio(request: Request, slug: str, db: Session = Depends(get_db)):
         barra.append({"t": avail[i]["t"], "cls": "none" if f is None else "bad" if f >= 0.5 else "warn" if f > 0 else "ok"})
     lats = sorted(r["latencia_ms"] for r in (st.regions or {}).values() if st and r.get("latencia_ms")) if st else []
     latencia = lats[len(lats) // 2] if lats else None
-    last_checks = dict(db.execute(select(Check.region, func.max(Check.ts)).where(
-        Check.service_id == svc.id, Check.ts <= now, Check.ts >= now - timedelta(minutes=8)
-    ).group_by(Check.region)).all())
-    ultima = max(last_checks.values(), default=None)
-    recent_regions = {region for region, ts in last_checks.items() if now - aware(ts) <= timedelta(minutes=3)}
+    last_checks = _ultimas_mediciones(db, svc.id, now)
+    ultima = max((aware(c.ts) for c in last_checks.values()), default=None)
+    recent_regions = {region for region, c in last_checks.items() if now - aware(c.ts) <= timedelta(minutes=3)}
     # Solo cuentan las sondas que tienen este servicio a su cargo (Cloudflare mide un alcance acotado).
     active_regions = {r.name for r in _regions_alive(db) if sondas.mide(r.name, svc.slug)}
     fresh_probes = recent_regions & active_regions
+    mediciones = []
+    for region in sorted(active_regions, key=ubicacion_publica):
+        check = last_checks.get(region)
+        tono, resultado = RESULTADOS_MEDICION.get(check.kind if region in fresh_probes else "",
+                                                 ("desconocido", "Sin medición reciente"))
+        evid = evidencia.de_medicion(check) if check and region in fresh_probes else None
+        if evid and evid.restringida:  # el motivo concreto, no un 403 suelto
+            resultado = "Restringido: " + evid.motivo[0].lower() + evid.motivo[1:]
+        mediciones.append({"nombre": ubicacion_publica(region), "ts": aware(check.ts) if check else None,
+                           "tono": tono, "resultado": resultado, "evidencia": evid.codigo if evid else "",
+                           "detalle": detalle_medicion(check) if region in fresh_probes else "",
+                           "latencia": check.latency_ms if tono == "operativo" else None})
     source_fresh = official_fresh(official, now)
     reports_recent = st.reports_recent if st and now - aware(st.updated_at) <= timedelta(minutes=3) else 0
     measured_state = _state(st)
+    falla_desde = aware(st.since) if st and measured_state == "caido" else None
+    indice_corte = (min(len(barra) - 1, int((falla_desde - barra[0]["t"]) // timedelta(minutes=30)))
+                    if falla_desde and falla_desde >= barra[0]["t"] else None)
+    ultimo_incidente_web = next((inc for inc in incidents if inc.scope is None), None)
+    confirmando = bool(measured_state == "operativo" and ultimo_incidente_web and not ultimo_incidente_web.ended_at)
+    vuelta = volvio(ultimo_incidente_web, measured_state, now)
+    titular = titular_servicio(svc.name, measured_state, st.since if st else None)
+    if confirmando:
+        titular = f"Confirmando la recuperación de {svc.name}"
+    elif vuelta and vuelta["reciente"]:
+        titular = f"{svc.name} volvió a funcionar"
     evidence = {"probes": len(fresh_probes), "possible": len(active_regions), "source_fresh": source_fresh,
                 "reports": reports_recent}
     # Alertas públicas solo con la bandera encendida (se enciende tras el ensayo real con el bot).
@@ -550,10 +613,11 @@ def servicio(request: Request, slug: str, db: Session = Depends(get_db)):
     resp = templates.TemplateResponse(request, "service.html", {
         "pago": pago, "reporte_etiqueta": reportes.etiqueta,
         "cobertura": noticias.vigentes(db, now).get(slug, []) if slug in noticias.SERVICIOS else [],
-        "titular": (f"{svc.name} volvió a funcionar" if (vuelta := volvio(incidents[0] if incidents else None, measured_state, now))
-                    and vuelta["reciente"] else titular_servicio(svc.name, measured_state, st.since if st else None)),
-        "volvio": vuelta,
-        "evidence": evidence, "bot_url": f"https://t.me/{bot}?start=follow_{svc.id}" if bot else "",
+        "titular": titular, "verificacion": evidencia.resumen(st.regions if st else {}, sondas.red),
+        "volvio": vuelta, "falla_desde": falla_desde, "indice_corte": indice_corte, "confirmando": confirmando,
+        "titular_sin_tiempo": titular_servicio(svc.name, measured_state, None),
+        "titular_con_tiempo": bool(st and measured_state in ("caido", "problemas") and not (vuelta and vuelta["reciente"])),
+        "evidence": evidence, "mediciones": mediciones, "bot_url": f"https://t.me/{bot}?start=follow_{svc.id}" if bot else "",
         "hora": now.astimezone(CHILE).strftime("%H:%M"),
         "barra": barra, "latencia": latencia, "ultima": ultima,
         "svc": svc, "report_options": reportes.etiquetas(svc.slug, svc.category), "mapa": _mapa_chile(db, now, svc.id),
@@ -721,6 +785,12 @@ def _svc_json(svc: Service, st: ServiceState | None) -> dict:
     return datos
 
 
+@app.get("/api/metricas")
+def api_metricas(db: Session = Depends(get_db)) -> JSONResponse:
+    """Estado de la red de sondas: restricciones, latencia, cobertura, failover y circuit breakers."""
+    return JSONResponse(metricas.calcular(db), headers={"Cache-Control": "public, max-age=60"})
+
+
 @app.get("/api/salud/detalle")
 def api_salud_detalle() -> JSONResponse:
     """Preparación operacional (redes, ingesta, tareas, respaldo). Siempre 200: leer "listo"."""
@@ -748,7 +818,7 @@ def api_salud() -> JSONResponse:
 
 
 @app.get("/api/estado")
-def api_estado(red: str = "", db: Session = Depends(get_db)) -> dict:
+def api_estado(red: str = "", ficha: str = "", db: Session = Depends(get_db)) -> dict:
     rows = _all_services(db)
     servicios = [_svc_json(a, b) for a, b in rows]
     datos = {"generado": utcnow(), "alerta_global": alerta.actual(), "servicios": servicios}
@@ -756,6 +826,11 @@ def api_estado(red: str = "", db: Session = Depends(get_db)) -> dict:
         visibles = set(red[:600].split(",")[:20])
         datos["red"] = {svc.slug: observacion(st, dato["estado"]) for (svc, st), dato in zip(rows, servicios)
                         if svc.slug in visibles}
+    if ficha:
+        sid = next((svc.id for svc, _ in rows if svc.slug == ficha), None)
+        datos["confirmando"] = bool(sid and db.scalar(select(Incident.id).where(
+            Incident.service_id == sid, Incident.scope.is_(None), Incident.ended_at.is_(None)
+        ).limit(1)))
     return datos
 
 
@@ -837,7 +912,8 @@ def checker_region(x_pulso_region: str = Header(...), x_pulso_firma: str = Heade
 
 @app.get("/api/interno/objetivos")
 def objetivos(region: str = Depends(checker_region), db: Session = Depends(get_db)) -> Response:
-    rows = [{"id": svc.id, "url": svc.url} for svc in db.scalars(select(Service).where(Service.active.is_(True)))]
+    activos = list(db.scalars(select(Service).where(Service.active.is_(True))))
+    rows = [{"id": svc.id, "url": svc.url} for svc in failover.objetivos(db, region, activos)]
     return JSONResponse(rows, headers={"Cache-Control": "no-store"})
 
 
@@ -856,7 +932,8 @@ def resultados(items: list[CheckIn], region: str = Depends(checker_region), db: 
     if len(items) > 5000:
         raise HTTPException(413, "demasiados resultados")
     now = utcnow()
-    valid = set(db.scalars(select(Service.id).where(Service.active.is_(True))))
+    valid = set(db.scalars(select(Service.id).where(Service.active.is_(True),
+                                                    Service.slug.not_in(failover.vetados(region)))))
     cdn_now = {(d.service_id): d for d in db.scalars(select(Dependency).where(Dependency.kind == "cdn"))}
     n = 0
     for it in items:
@@ -865,6 +942,7 @@ def resultados(items: list[CheckIn], region: str = Depends(checker_region), db: 
         db.add(Check(service_id=it.service_id, region=region, ts=now, kind=it.kind, status_code=it.status_code,
                      latency_ms=it.latency_ms, detail=it.detail))
         n += 1
+        failover.registrar_resultado(db, it.service_id, region, it.kind, it.status_code, it.detail, now)
         if it.cdn:
             d = cdn_now.get(it.service_id)
             if d is None:

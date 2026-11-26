@@ -6,7 +6,7 @@
 {% block title %}{% if malos %}({{ malos }}) {% endif %}¿Está caído? Estado de servicios en tiempo real | isdown{% endblock %}
 {% block scripts %}<script src="/static/red.js?v={{ ASSET_V }}" defer></script>{% endblock %}
 {% block content %}
-<section class="observatorio sign sign--ahora sign--{{ estado_global }}" aria-labelledby="titular">
+<section class="observatorio sign sign--ahora sign--{{ estado_global }}" aria-labelledby="titular"{% if not alcance_todos %} data-alcance="chile"{% endif %}>
   <div class="observatorio__cabeza">
     <h1 class="headline" id="titular">{{ titular }}</h1>
     <p class="lead">{{ bajada }}</p>
@@ -19,6 +19,11 @@
       <input id="q" name="q" type="search" placeholder="Busca un servicio: WhatsApp, BancoEstado, SII…" autocomplete="off">
       <button type="submit" class="btn btn--primary">Buscar</button>
     </form>
+    <nav class="paises" aria-label="Alcance de la portada">
+      <span class="paises__titulo">Mostrando</span>
+      <a class="paises__op" href="/"{% if not alcance_todos %} aria-current="true"{% endif %}>Chile y global</a>
+      <a class="paises__op" href="/?alcance=todos"{% if alcance_todos %} aria-current="true"{% endif %}>Todos los países <span class="paises__n">{{ total_mundo }}</span></a>
+    </nav>
     <div class="reparto ticks" aria-label="Distribución de estados">
       {% set acum = namespace(x=0) %}
       <svg class="reparto__barra" viewBox="0 0 1000 8" preserveAspectRatio="none" aria-hidden="true">

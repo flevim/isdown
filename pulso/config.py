@@ -45,6 +45,12 @@ class Settings(BaseSettings):
     probe_secrets: dict[str, str] = Field(default_factory=dict)        # {"cloudflare": "<secreto>"}
     probe_modes: dict[str, str] = Field(default_factory=dict)          # consenso | observacion | desactivada
     probe_scopes: dict[str, list[str]] = Field(default_factory=dict)   # slugs que mide cada sonda v2
+    probe_exclude: dict[str, list[str]] = Field(default_factory=dict)  # slugs que una sonda NO debe medir
+    probe_fallback: dict[str, list[str]] = Field(default_factory=dict)  # vetadas que miden solo como respaldo
+    failover_min_interval_seconds: int = Field(default=300, ge=60, le=3600)  # entre respaldos del mismo par
+    breaker_threshold: int = Field(default=3, ge=1, le=20)            # restricciones seguidas para abrir
+    breaker_base_cooldown_seconds: int = Field(default=300, ge=30)
+    breaker_max_cooldown_seconds: int = Field(default=900, ge=60)
     probe_batch: dict[str, int] = Field(default_factory=dict)          # servicios por fragmento (def. 8)
     probe_max_age_seconds: int = Field(default=180, ge=30, le=900)     # antigüedad máxima de una medición
     probe_max_skew_seconds: int = Field(default=300, ge=30, le=900)    # desfase máximo de la firma

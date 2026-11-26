@@ -177,7 +177,16 @@ export async function revisar(t: Target, plan: Plan, presupuesto: Presupuesto, d
       return omitir(`respuesta ${s} de Cloudflare (no concluyente)`);
     }
     if (s < 400) { await r.body?.cancel().catch(() => {}); return res("ok", s, `HTTP ${s}`); }
-    if (BLOQUEO.has(s)) { await r.body?.cancel().catch(() => {}); return res("bloqueado", s, `HTTP ${s}: filtra robots`); }
+    if (BLOQUEO.has(s)) {
+      await r.body?.cancel().catch(() => {});
+      // Pistas de cabeceras: no todo 403 es un reto de Cloudflare; se anota lo que el sitio dijo.
+      const pistas: string[] = [];
+      if ((r.headers.get("cf-mitigated") ?? "").toLowerCase() === "challenge") pistas.push("reto de Cloudflare (cf-mitigated)");
+      else if ((r.headers.get("server") ?? "").toLowerCase().includes("cloudflare")) pistas.push("sitio protegido por Cloudflare");
+      const ra = (r.headers.get("retry-after") ?? "").trim();
+      if (/^\d{1,6}$/.test(ra)) pistas.push(`Retry-After ${ra}`);
+      return res("bloqueado", s, `HTTP ${s}: filtra robots` + (pistas.length ? ` (${pistas.join("; ")})` : ""));
+    }
     const cuerpo = await leerInicio(r).catch(() => "");
     if (ANTI_ROBOTS.some((p) => p.test(cuerpo))) return res("bloqueado", s, `HTTP ${s}: página anti-robots`);
     return res(s >= 500 ? "http_5xx" : "http_4xx", s, `HTTP ${s}`);

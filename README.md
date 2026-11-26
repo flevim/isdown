@@ -93,3 +93,9 @@ docker compose exec web python -m pulso.simulacro --completo
 - [Guía original de publicación](docs/publicar.md)
 - [Fuentes de datos y licencias](docs/fuentes.md)
 - [Estado: terminado, pendiente y resultados](docs/estado.md)
+
+## Contribuir, seguridad y licencia
+
+- [Cómo contribuir](CONTRIBUTING.md), incluido cómo agregar un servicio al catálogo.
+- [Política de seguridad](SECURITY.md): cómo avisar de una vulnerabilidad.
+- Licencia [MIT](LICENSE).

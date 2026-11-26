@@ -10,7 +10,11 @@
     if (!nodes.length && !chip) return;
     var graph = document.querySelectorAll("[data-nodo]");
     var slugs = Array.from(graph, function (node) { return node.getAttribute("data-slug"); });
-    var url = "/api/estado" + (slugs.length ? "?" + new URLSearchParams({ red: slugs.join(",") }) : "");
+    var confirmando = document.querySelector("[data-confirmando]");
+    var params = new URLSearchParams();
+    if (slugs.length) params.set("red", slugs.join(","));
+    if (confirmando) params.set("ficha", confirmando.dataset.confirmando);
+    var url = "/api/estado" + (params.toString() ? "?" + params : "");
     fetch(url, { headers: { Accept: "application/json" } })
       .then(function (r) { return r.ok ? r.json() : null; })
       .then(function (data) {
@@ -27,23 +31,31 @@
           }
         }
         // En la pestaña del navegador: "(2) ¿Está caído?…" cuando hay servicios caídos o con problemas.
-        var malos = data.servicios.filter(function (x) { return x.estado === "caido" || x.estado === "problemas"; }).length;
+        // La barra, la pestaña y la portada de Chile y global cuentan solo Chile y global.
+        var enChile = data.servicios.filter(function (x) { return x.pais === "CL" || x.pais === "global"; });
+        var enAlcance = document.querySelector("[data-alcance=chile]") ? enChile : data.servicios;
+        var malos = enChile.filter(function (x) { return x.estado === "caido" || x.estado === "problemas"; }).length;
         document.title = (malos ? "(" + malos + ") " : "") + document.title.replace(/^\(\d+\) /, "");
         var bySlug = {};
         data.servicios.forEach(function (s) { bySlug[s.slug] = s; });
+        var cambioFicha = Boolean(confirmando && data.confirmando === false);
         nodes.forEach(function (el) {
           var s = bySlug[el.getAttribute("data-slug")];
           if (!s) return;
           var rowState = Array.from(el.classList).find(function (clase) { return clase.startsWith("row-"); });
+          // En la ficha, el titular y el cronómetro los arma el servidor: si el estado cambió, se recarga.
+          if (el.classList.contains("answer__plate")) {
+            if (rowState && rowState !== "row-" + s.estado) cambioFicha = true;
+            return;
+          }
           if (rowState) el.classList.replace(rowState, "row-" + s.estado);
           var st = el.querySelector("[data-state]");
           if (st) { st.className = "st st-" + s.estado; st.textContent = LABELS[s.estado] || s.estado; }
-          // En «Fallando ahora», un servicio que se recupera no puede decir solo «Funciona» dentro de la
-          // lista de fallas: se marca «Volvió a funcionar» y se atenúa hasta la próxima recarga.
+          // El estado actual puede mejorar durante la verificación. El cierre lo confirma el servidor.
           if (el.classList.contains("feed__item")) {
             var volvio = s.estado === "operativo";
             el.classList.toggle("feed__item--volvio", volvio);
-            if (st && volvio) st.textContent = "Volvió a funcionar";
+            if (st && volvio) st.textContent = "Responde ahora";
           }
         });
         // El recuadro «Fallando ahora» sigue el color de lo que queda fallando en la lista.
@@ -54,8 +66,17 @@
           recuadro.classList.toggle("ahora--caido", hayCaido);
           recuadro.classList.toggle("ahora--problemas", !hayCaido && activas.length > 0);
         }
-        contar(data.servicios);
-        pintarBarra(data.servicios);
+        if (cambioFicha) {
+          var ultimo = 0;
+          try { ultimo = Number(sessionStorage.getItem("isdown-recarga")) || 0; } catch (e) { /* sin almacenamiento */ }
+          if (Date.now() - ultimo > 60000) {  // como mucho una recarga por minuto
+            try { sessionStorage.setItem("isdown-recarga", String(Date.now())); } catch (e) { /* sin almacenamiento */ }
+            location.reload();
+            return;
+          }
+        }
+        contar(enAlcance);
+        pintarBarra(enChile);
         stamp(data.generado);
         document.body.classList.remove("sin-conexion");
         document.dispatchEvent(new CustomEvent("isdown:estado", { detail: data }));

@@ -49,13 +49,25 @@ def es_v2(region: str) -> bool:
     return bool(get_settings().probe_secrets.get(region))
 
 
-def alcance_ids(s: Session) -> dict[str, set[int]]:
+def alcance_ids(s: Session, con_respaldo: bool = False) -> dict[str, set[int]]:
     """{sonda: ids de servicios que mide} solo para sondas con alcance explícito."""
-    scopes = get_settings().probe_scopes
-    if not scopes:
+    cfg = get_settings()
+    scopes, exclude = cfg.probe_scopes, cfg.probe_exclude
+    if not scopes and not exclude:
         return {}
     por_slug = dict(s.execute(select(Service.slug, Service.id).where(Service.active.is_(True))).all())
-    return {probe: {por_slug[slug] for slug in slugs if slug in por_slug} for probe, slugs in scopes.items()}
+    def vetados(probe: str) -> list[str]:
+        # Con `con_respaldo`, lo que la sonda mide solo como segunda opinión sí se acepta al ingerir.
+        respaldo = set(cfg.probe_fallback.get(probe, [])) if con_respaldo else set()
+        return [slug for slug in exclude.get(probe, []) if slug not in respaldo]
+
+    out = {probe: {por_slug[slug] for slug in slugs if slug in por_slug and slug not in vetados(probe)}
+           for probe, slugs in scopes.items()}
+    for probe in exclude:  # sonda de catálogo completo, menos lo que no debe tocar
+        if probe not in scopes:
+            fuera = vetados(probe)
+            out[probe] = {i for slug, i in por_slug.items() if slug not in fuera}
+    return out
 
 
 def slugs_inexistentes(s: Session, probe: str) -> list[str]:
@@ -73,7 +85,14 @@ def tiene_alcance(probe: str) -> bool:
 
 def mide(probe: str, slug: str) -> bool:
     """¿Esta sonda tiene a su cargo este servicio? Sin alcance declarado, mide todo el catálogo."""
+    if slug in get_settings().probe_exclude.get(probe, []):
+        return False
     return not tiene_alcance(probe) or slug in get_settings().probe_scopes.get(probe, [])
+
+
+def excluidos(probe: str) -> list[str]:
+    """Slugs que esta sonda tiene prohibido medir (p. ej. una red puede tener servicios vetados)."""
+    return get_settings().probe_exclude.get(probe, [])
 
 
 def lote(s: Session, probe: str, fragmento: int) -> list[Service]:

@@ -17,6 +17,7 @@ import json
 import ipaddress
 import logging
 import socket
+import ssl
 import html
 import re
 import time
@@ -157,6 +158,19 @@ class Result:
         return self.kind in FAIL_KINDS
 
 
+def pistas_de_bloqueo(headers) -> str:
+    """Señales de cabeceras que explican una restricción, sin suponer que todo 403 es de Cloudflare."""
+    out = []
+    if str(headers.get("cf-mitigated", "")).lower() == "challenge":
+        out.append("reto de Cloudflare (cf-mitigated)")
+    elif "cloudflare" in str(headers.get("server", "")).lower():
+        out.append("sitio protegido por Cloudflare")
+    ra = str(headers.get("retry-after", "")).strip()
+    if ra.isdigit():
+        out.append(f"Retry-After {int(ra)}")
+    return "; ".join(out)
+
+
 def _classify_status(code: int) -> str:
     if code < 400:
         return "ok"
@@ -174,9 +188,38 @@ def resolve_any(host: str) -> list[str]:
         raise LookupError(str(exc)) from exc
 
 
+CAPA_RED_TTL = 300  # una conexión + certificado por sitio cada 5 min como máximo: no carga a nadie
+_capa_red: dict[str, tuple[float, bool]] = {}
+
+
+def _handshake(host: str, timeout: float = 6.0) -> bool:
+    """Conexión TCP y certificado TLS válido hacia una IP pública del host. Ninguna protección web lo filtra,
+    porque ocurre antes de cualquier petición HTTP. No se envía ninguna petición ni se evade nada."""
+    ip = resolve_public(host)[0]
+    with socket.create_connection((ip, 443), timeout=timeout) as sock:
+        with ssl.create_default_context().wrap_socket(sock, server_hostname=host) as tls:
+            return bool(tls.getpeercert())
+
+
+def anotar_capa_red(res: "Result", host: str, ahora=time.monotonic) -> None:
+    """Si el sitio rechazó la petición HTTP, comprueba la capa de red y lo anota en el detalle (`red:ok`/`red:fallo`).
+    Así el sitio sigue siendo verificable desde cada red aunque no deje leer su contenido."""
+    previo = _capa_red.get(host)
+    if previo is None or ahora() - previo[0] > CAPA_RED_TTL:
+        try:
+            ok = _handshake(host)
+        except Exception:
+            ok = False
+        _capa_red[host] = (ahora(), ok)
+        previo = _capa_red[host]
+    res.detail = f"{res.detail}; red:{'ok' if previo[1] else 'fallo'}"[:200]
+
+
 def check_url(url: str, timeout: float = 10.0, user_agent: str = "isdownMonitor/1.0", max_redirects: int = 5,
               simulacro_host: str = "") -> Result:
     res = _check(url, timeout, user_agent, max_redirects, simulacro_host)
+    if res.kind == "bloqueado" and res.final_host and urlsplit(url).scheme == "https" and not simulacro_host:
+        anotar_capa_red(res, res.final_host)
     # Si falla tras redirigir a otro dominio, se dice cuál (p. ej. tcchile.cl → www1.tribunalconstitucional.cl).
     inicio = (urlsplit(url).hostname or "").rstrip(".")
     if res.failed and res.final_host and res.final_host != inicio:
@@ -300,6 +343,9 @@ def _check(url: str, timeout: float, user_agent: str, max_redirects: int, simula
             return res
         res.latency_ms = int((time.perf_counter() - t_start) * 1000)
         res.detail = f"HTTP {r.status_code}" + (" (certificado con cadena incompleta)" if res.incomplete_chain else "")
+        if res.kind == "bloqueado":
+            pistas = pistas_de_bloqueo(r.headers)
+            res.detail = f"HTTP {r.status_code}: filtra robots" + (f" ({pistas})" if pistas else "")
         return res
     # Un bucle de redirecciones es una respuesta del servidor (suele exigir cookies o depender del
     # país), no una caída: se trata como "responde pero filtra robots".

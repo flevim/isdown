@@ -19,7 +19,7 @@ from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from .. import sondas
+from .. import failover, sondas
 from ..checker import FAIL_KINDS
 from ..config import get_settings
 from ..db import aware, get_db, session_scope, utcnow
@@ -114,7 +114,7 @@ def _estado(db: Session, probe: str) -> ProbeState:
 def objetivos(fragmento: int = 0, auth: tuple[str, bytes] = Depends(sonda_v2), db: Session = Depends(get_db)):
     probe, _ = auth
     cfg = get_settings()
-    lote = sondas.lote(db, probe, fragmento)
+    lote = failover.objetivos(db, probe, sondas.lote(db, probe, fragmento))
     return JSONResponse({
         "lote": [{"id": svc.id, "slug": svc.slug, "url": svc.url, "hosts": sondas.hosts_permitidos(svc.url)}
                  for svc in lote],
@@ -138,8 +138,8 @@ def resultados(request: Request, auth: tuple[str, bytes] = Depends(sonda_v2), db
     now = utcnow()
     if db.get(ProbeBatch, (probe, data.lote_id)) is not None:
         return JSONResponse({"guardados": 0, "rechazados": 0, "duplicado": True}, headers=NO_STORE)
-    if sondas.tiene_alcance(probe):
-        permitidos = sondas.alcance_ids(db).get(probe, set())
+    if sondas.tiene_alcance(probe) or probe in cfg.probe_exclude:
+        permitidos = sondas.alcance_ids(db, con_respaldo=True).get(probe, set())
     else:  # sonda de catálogo completo
         permitidos = set(db.scalars(select(Service.id).where(Service.active.is_(True))))
     # Hora de medición corregida por el desfase del reloj de la sonda (medido en la firma).
@@ -164,6 +164,7 @@ def resultados(request: Request, auth: tuple[str, bytes] = Depends(sonda_v2), db
                      status_code=r.status_code, latency_ms=r.latency_ms if r.kind not in FAIL_KINDS else None,
                      detail=r.detail[:200]))
         guardados += 1
+        failover.registrar_resultado(db, r.service_id, probe, r.kind, r.status_code, r.detail, now)
         if r.cdn:  # la sonda detecta la red de entrega por las cabeceras (igual que el protocolo antiguo)
             d = cdn_actual.get(r.service_id)
             if d is None:

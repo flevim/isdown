@@ -24,7 +24,7 @@
 | Estado | Cuándo |
 |---|---|
 | **Caído** | Fallan ≥ 2 ubicaciones y al menos la mitad de las activas; o la página oficial declara una falla mayor o crítica. |
-| **Con problemas** | Fallan 2 ubicaciones (sin llegar a la mitad); o hay un pico de reportes (≥ 5 en 15 min y ≥ 4 veces lo normal); o una señal externa en su red; o la única sonda activa falla. **Una sola ubicación con errores, mientras las demás responden, no cambia el estado.** |
+| **Con problemas** | Hay fallas repetidas desde dos redes, una sola red falla y aún faltan respuestas de dos redes, hay un pico de reportes (≥ 5 en 15 min y ≥ 4 veces lo normal) o existe una señal externa. Si una sola red falla y otras miden, el detalle registra el indicio. La apertura de un incidente requiere corroboración. |
 | **Lento** | Responde, pero con más de 3 veces su latencia mediana de 24 h (y más de 3 s). |
 | **Mantenimiento** | La empresa lo informa. |
 | **Sin datos** | Sin mediciones; o el sitio nunca respondió bien a las sondas en 48 h; o falla ≥ 95 % del tiempo en 6 h (bloqueo permanente a robots). |

@@ -310,3 +310,18 @@ class EventoDiario(Base):
     evento: Mapped[str] = mapped_column(String(40), primary_key=True)
     clave: Mapped[str] = mapped_column(String(120), primary_key=True, default="")
     n: Mapped[int] = mapped_column(Integer, default=0)
+
+
+class ProbeBreaker(Base):
+    """Circuit breaker de un par (servicio, sonda). Ver pulso/breaker.py."""
+    __tablename__ = "probe_breakers"
+    service_id: Mapped[int] = mapped_column(ForeignKey("services.id", ondelete="CASCADE"), primary_key=True)
+    probe: Mapped[str] = mapped_column(String(40), primary_key=True)
+    state: Mapped[str] = mapped_column(String(10), default="CLOSED")  # CLOSED | OPEN | HALF_OPEN
+    consecutive: Mapped[int] = mapped_column(Integer, default=0)      # restricciones seguidas
+    opened_count: Mapped[int] = mapped_column(Integer, default=0)     # veces que se abrió (acumulado)
+    failovers: Mapped[int] = mapped_column(Integer, default=0)        # veces que esta sonda midió como respaldo
+    next_attempt_at: Mapped[datetime | None] = mapped_column(TZ, nullable=True)
+    last_evidence: Mapped[str] = mapped_column(String(24), default="")
+    last_seen_at: Mapped[datetime | None] = mapped_column(TZ, nullable=True)
+    last_failover_at: Mapped[datetime | None] = mapped_column(TZ, nullable=True)

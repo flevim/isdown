@@ -158,6 +158,20 @@
   otros). Ninguno quedó con una falla nueva.
 - **106 pruebas** pasan.
 
+## Recuperación parcial del Tribunal Constitucional (26-11-2026, hora de Chile)
+
+- El incidente se detectó a las 09:17 desde las dos redes y se dio por recuperado a las 09:42.
+  La red residencial volvió a registrar tiempos de espera agotados desde las 09:43. A las 09:52
+  el centro de datos recibió HTTP 200 y la red residencial agotó 10 s al conectar al destino
+  `www1.tribunalconstitucional.cl`. La conexión directa al destino reprodujo esa diferencia.
+- La ficha muestra **Con problemas** cuando una de las dos redes registra fallas repetidas.
+  Una caída corroborada por sondas requiere respuestas recientes de dos redes y el período de
+  verificación antes de anunciar una recuperación. Las mediciones muestran hora, resultado y
+  diagnóstico observable. El gráfico solo señala el inicio cuando hay una caída detectada en curso.
+- **Publicado a las 10:16.** La ficha y la API públicas mostraron «Con problemas» con HTTP 200
+  desde el centro de datos y 10 s de espera agotada desde la red residencial. Se comprobó
+  también la salud de isdown desde el PC tras actualizar la web y el programador.
+
 ## Estilo C y Paquete 2 (19-11-2026, noche)
 
 - **Estilo C, titular de noticia:** papel cálido, titulares con serifa y la interfaz en letra del

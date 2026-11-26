@@ -5,7 +5,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from pulso.db import session_scope, utcnow
-from pulso.models import Incident, Region, Service, ServiceState
+from pulso.models import Aggregate5m, Check, Incident, Region, Service, ServiceState
 from pulso.web import app as web
 from pulso.web.app import app, texto_publico, titular_servicio, ubicacion_publica, volvio
 
@@ -48,6 +48,8 @@ def test_volvio_solo_si_funciona_y_es_reciente():
     ahora = utcnow()
     inc = Incident(service_id=1, started_at=ahora - timedelta(minutes=50), recovered_at=ahora - timedelta(minutes=8),
                    peak_state="caido", timeline=[])
+    assert volvio(inc, "operativo", ahora) is None
+    inc.ended_at = ahora - timedelta(minutes=2)
     v = volvio(inc, "operativo", ahora)
     assert v and v["reciente"] and v["duracion"] == "42 min"
     assert volvio(inc, "caido", ahora) is None
@@ -74,6 +76,42 @@ def test_ficha_que_volvio(client):
     assert "Me pasa a mí, reportar" not in html
     portada = client.get("/").text
     assert "Recuperados en las últimas 2 horas" in portada and "data-hace" in portada
+
+
+def test_ficha_muestra_el_timeout_del_destino_y_el_200_de_otra_red(client):
+    sid = _estado("tribunal-constitucional", "problemas")
+    now = utcnow()
+    bucket = now.replace(minute=now.minute - now.minute % 5, second=0, microsecond=0) - timedelta(minutes=5)
+    with session_scope() as db:
+        db.add_all([
+            Region(name="santiago", last_seen_at=now),
+            Region(name="santiago-hogar", last_seen_at=now),
+            Check(service_id=sid, region="santiago", ts=now, kind="ok", status_code=200, latency_ms=2844),
+            Check(service_id=sid, region="santiago-hogar", ts=now, kind="timeout",
+                  detail="sin respuesta en 10 s (conexión) en www1.tribunalconstitucional.cl"),
+            Aggregate5m(service_id=sid, region="santiago-hogar", bucket=bucket, checks=3, fails=3),
+        ])
+    html = client.get("/s/tribunal-constitucional").text
+    assert "Con problemas" in html
+    assert "Tiempo de espera agotado al conectar (10 s) en www1.tribunalconstitucional.cl" in html
+    assert "HTTP 200" in html and "2844 ms" in html
+    assert "red residencial de Santiago" in html and "centro de datos de Santiago" in html
+    assert "hubo un tramo con al menos la mitad de las mediciones fallidas" in html
+    assert "Caída detectada a las" not in html and "Sin respuesta desde las" not in html
+
+
+def test_ficha_indica_recuperacion_en_verificacion_mientras_el_incidente_sigue_abierto(client):
+    sid = _estado("github", "operativo", since_min=2)
+    now = utcnow()
+    with session_scope() as db:
+        db.add(Incident(service_id=sid, started_at=now - timedelta(minutes=30),
+                        recovered_at=now - timedelta(minutes=2), peak_state="caido"))
+    html = client.get("/s/github").text
+    assert "Confirmando la recuperación" in html and "volvió a funcionar" not in html
+    assert client.get("/api/estado?ficha=github").json()["confirmando"] is True
+    with session_scope() as db:
+        db.query(Incident).filter_by(service_id=sid).one().ended_at = now
+    assert client.get("/api/estado?ficha=github").json()["confirmando"] is False
 
 
 def test_red_prioriza_lo_que_falla(client):
@@ -228,9 +266,68 @@ def test_barra_muestra_lo_mas_grave_y_el_detalle_en_el_titulo(client, monkeypatc
     assert 'data-barra-texto>1 caído<' in html and 'title="1 caído, 1 con problemas"' in html
 
 
+def _paises_en(html: str) -> set[str]:
+    import re
+    return set(re.findall(r'data-pais="(\w+)"', html))
+
+
+def test_filtro_de_pais_incluye_globales_salvo_que_se_pida_lo_contrario(client):
+    assert _paises_en(client.get("/servicios?pais=CL").text) == {"CL", "global"}
+    assert _paises_en(client.get("/servicios?pais=CL&globales=0").text) == {"CL"}
+    assert _paises_en(client.get("/servicios?pais=global").text) == {"global"}
+    assert {"CL", "MX", "global"} <= _paises_en(client.get("/servicios").text)
+    assert _paises_en(client.get("/servicios?pais=XX").text) >= {"CL", "MX"}  # país inválido: se ignora
+
+
+def test_filtro_de_pais_muestra_conteos_y_conserva_la_busqueda(client):
+    html = client.get("/servicios?pais=CL&estado=operativo&q=ban").text
+    nav = html.split('aria-label="Filtrar por país"')[1].split("</nav>")[0]
+    assert 'aria-current="true">Chile' in nav and "paises__n" in nav
+    assert "q=ban" in nav and "estado=operativo" in nav
+    assert "Incluye servicios globales" in nav and "globales=0" in nav
+    sin_pais = client.get("/servicios").text.split('aria-label="Filtrar por país"')[1].split("</nav>")[0]
+    assert "servicios globales" not in sin_pais  # sin país elegido no hay nada que incluir o excluir
+
+
+def test_ine_de_mexico_y_de_chile_son_servicios_distintos(client):
+    with session_scope() as db:
+        nombres = dict(db.query(Service.slug, Service.name).filter(Service.slug.in_(["ine", "ine-chile"])))
+        pais = dict(db.query(Service.slug, Service.country).filter(Service.slug.in_(["ine", "ine-chile"])))
+    assert nombres == {"ine": "INE México", "ine-chile": "INE Chile"} and pais == {"ine": "MX", "ine-chile": "CL"}
+
+
 def test_barra_sin_fallas_no_promete_incidentes(client, monkeypatch):
     from pulso.web.app import templates
     monkeypatch.setitem(templates.env.globals, "estado_datos", lambda: None)
     _estado("github", "operativo")
     html = client.get("/s/github").text
     assert 'aria-label="Todo funciona"' in html and "Ver incidentes" not in html.split("data-barra")[1].split(">")[0]
+
+
+def test_portada_ahora_mira_solo_chile_y_global_salvo_que_se_pida_todo(client):
+    from pulso.web.app import ALCANCE_CHILE
+    with session_scope() as db:
+        mundo = db.query(Service).filter(Service.active.is_(True)).count()
+        propios = db.query(Service).filter(Service.active.is_(True), Service.country.in_(ALCANCE_CHILE)).count()
+    assert propios < mundo
+    chile = client.get("/").text
+    assert f"{propios} servicios" in chile and 'data-alcance="chile"' in chile
+    assert 'aria-label="Alcance de la portada"' in chile and "Chile y global" in chile
+    todos = client.get("/?alcance=todos").text
+    assert f"{mundo} servicios" in todos and 'data-alcance="chile"' not in todos
+
+
+def test_titular_de_caido_cuenta_el_tiempo_en_vivo(client):
+    _estado("github", "caido", since_min=17)
+    html = client.get("/s/github").text
+    h1 = html.split('<h1 class="headline">')[1].split("</h1>")[0]
+    assert "está caído desde <time" in h1 and "data-hace" in h1
+
+
+def test_barra_mira_solo_chile_y_global_como_la_portada(client):
+    from pulso import barra
+    with session_scope() as db:
+        otro = db.query(Service).filter(Service.country == "AR").first().slug
+    _estado(otro, "problemas")
+    _estado("whatsapp", "problemas")  # global
+    assert barra.calcular()["problemas"] == 1  # el de Argentina no cuenta

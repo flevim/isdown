@@ -21,3 +21,4 @@ deploy/sonda/docker-compose.override.yml
 deploy/sonda/.env.antes-*
 .vista.db
 .vista-demo.log
+.hallmark/log.json

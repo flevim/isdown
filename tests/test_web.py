@@ -282,7 +282,7 @@ def test_portada_ahora_y_lista_en_servicios(client):
     assert "Más reportados en la última hora" not in html  # sin reportes, esa sección no aparece
     lista = client.get("/servicios").text
     assert "Todos los servicios" in lista and "/s/github" in lista
-    assert 'id="cat-bancos"' in lista and 'name="pais"' in lista and 'name="estado"' in lista and 'data-vista-previa="4"' in lista
+    assert 'id="cat-bancos"' in lista and 'aria-label="Filtrar por país"' in lista and 'name="estado"' in lista and 'data-vista-previa="4"' in lista
     busqueda = client.get("/servicios?q=whatsapp").text
     assert "/s/whatsapp" in busqueda and "data-directorio-resto" not in busqueda
 
@@ -400,3 +400,32 @@ def test_pagina_anti_robots_no_es_caida(monkeypatch, cuerpo, esperado):
     monkeypatch.setattr(checker.httpx, "Client", FakeClient)
     r = checker.check_url("https://www.video.example/")
     assert r.kind == esperado and not (esperado == "bloqueado" and r.failed)
+
+
+# ------------------------------------------------------------------ sondas vetadas por servicio
+def test_la_red_de_casa_no_mide_ni_acepta_resultados_de_un_servicio_vetado(client, monkeypatch):
+    from pulso.config import get_settings
+    monkeypatch.setattr(get_settings(), "probe_exclude", {"santiago-hogar": ["servicio-vetado"]})
+    with session_scope() as s:
+        tc = s.query(Service).filter_by(slug="tribunal-constitucional").one().id
+        otro = s.query(Service).filter_by(slug="bancoestado").one().id
+    h = sig("santiago-hogar")
+    ids = {x["id"] for x in client.get("/api/interno/objetivos", headers=h).json()}
+    assert otro in ids and tc not in ids
+    # Otra sonda sigue midiendo el Tribunal.
+    assert tc in {x["id"] for x in client.get("/api/interno/objetivos", headers=sig("santiago")).json()}
+    cuerpo = [{"service_id": tc, "kind": "ok", "status_code": 200}, {"service_id": otro, "kind": "ok", "status_code": 200}]
+    assert client.post("/api/interno/resultados", json=cuerpo, headers=h).json()["guardados"] == 1
+    with session_scope() as s:
+        assert s.query(Check).filter_by(service_id=tc, region="santiago-hogar").count() == 0
+
+
+def test_estado_ignora_a_la_sonda_vetada(client, monkeypatch):
+    from pulso.config import get_settings
+    from pulso import sondas
+    monkeypatch.setattr(get_settings(), "probe_exclude", {"santiago-hogar": ["servicio-vetado"]})
+    assert not sondas.mide("santiago-hogar", "servicio-vetado") and sondas.mide("santiago", "servicio-vetado")
+    with session_scope() as s:
+        tc = s.query(Service).filter_by(slug="tribunal-constitucional").one().id
+        alcance = sondas.alcance_ids(s)
+    assert tc not in alcance["santiago-hogar"] and len(alcance["santiago-hogar"]) > 100

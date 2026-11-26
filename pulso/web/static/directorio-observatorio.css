@@ -5,9 +5,23 @@
 .directorio-cabecera .refresh { margin-block: 0; }
 .directorio-cabecera__limpiar { font-size: var(--text-sm); }
 .directorio-busqueda.search {
-  display: grid; grid-template-columns: minmax(0, 2fr) repeat(2, minmax(8rem, 1fr)) auto;
+  display: grid; grid-template-columns: minmax(0, 2fr) minmax(8rem, 1fr) auto;
   gap: var(--space-sm); align-items: end; position: relative;
 }
+/* Filtro de país: siempre visible, con cuántos servicios hay en cada uno; un país a la vez */
+.paises { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2xs); }
+.paises__titulo { margin-inline-end: var(--space-xs); color: var(--text-2); font-size: var(--text-sm); }
+.paises__op, .paises__globales {
+  display: inline-flex; align-items: center; gap: var(--space-xs); min-height: 44px; padding-inline: var(--space-md);
+  color: var(--text-2); text-decoration: none; background: var(--surface-1); border: 1px solid var(--line-2);
+  border-radius: var(--radius-control);
+  transition: background-color var(--dur-1) var(--ease-std), border-color var(--dur-1) var(--ease-std);
+}
+.paises__op:hover, .paises__globales:hover { border-color: var(--control-line); color: var(--text); }
+.paises__op:focus-visible, .paises__globales:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+.paises__op[aria-current] { border-color: var(--signal); color: var(--signal-ink); background: var(--signal-wash); }
+.paises__n { color: var(--muted); font-size: var(--text-xs); font-variant-numeric: tabular-nums; }
+.paises__globales { margin-inline-start: var(--space-sm); border-style: dashed; font-size: var(--text-sm); }
 .directorio-busqueda__consulta { position: relative; }
 .directorio__campo { display: grid; gap: var(--space-2xs); min-width: 0; align-content: end; }
 .directorio__campo label { color: var(--text-2); font-size: var(--text-sm); }

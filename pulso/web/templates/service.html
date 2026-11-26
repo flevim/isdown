@@ -14,7 +14,7 @@
 {% else %}
 <header class="ficha__cabecera">
 <p class="crumb"><a href="/servicios">Todos los servicios</a></p>
-<h1 class="headline">{{ titular }}</h1>
+<h1 class="headline">{% if titular_con_tiempo %}{{ titular_sin_tiempo }} desde <time datetime="{{ st.since|iso }}" data-hace>{{ st.since|hace }}</time>{% else %}{{ titular }}{% endif %}</h1>
 {% if st and st.reasons and (state != 'desconocido' or st.state == state) %}<p class="lead">{{ st.reasons|join(' ')|publico }}</p>{% endif %}
 {% include "_servicio_acciones.html" %}
 </header>
@@ -34,6 +34,8 @@
       <p class="ficha__veredicto">{{ state_text(state) }}</p>
       {% if volvio %}
       <p class="ficha__volvio">Volvió <time datetime="{{ volvio.ts|iso }}" data-hace>{{ volvio.hace }}</time>.{% if not volvio.duracion.startswith('Sin') %} Estuvo {{ LABELS[volvio.peor]|lower }} {{ volvio.duracion|lower }}.{% endif %} <a href="/incidentes/{{ volvio.incidente }}">Ver lo que pasó</a></p>
+      {% elif confirmando %}
+      <p class="ficha__seguimiento" data-confirmando="{{ svc.slug }}">La recuperación sigue en verificación.</p>
       {% elif st and st.state == state and state != 'desconocido' %}
       <p class="ficha__cronometro" data-desde="{{ st.since|iso }}">{{ 'Lleva' if state in ('caido', 'problemas', 'degradado', 'mantenimiento') else 'Funciona hace' }} <time class="figure" datetime="{{ st.since|iso }}" data-transcurrido>{{ st.since|hace|replace('hace ', '') }}</time><span class="since"> desde las {{ st.since|hora_cl }} (Chile)</span></p>
       {% endif %}
@@ -43,18 +45,32 @@
       <div><dt>Respuesta</dt><dd>{% if latencia %}{{ latencia }}<span class="u"> ms</span>{% else %}Sin dato{% endif %}</dd></div>
       <div><dt>Última revisión</dt><dd>{% if ultima %}<time datetime="{{ ultima|iso }}" data-hace>{{ ultima|hace }}</time>{% else %}Sin dato{% endif %}</dd></div>
     </dl>
-    {# Corte de 24 h: una columna de puntos por media hora. La guía marca dónde empezó la falla actual. #}
-    {% set corte = namespace(inicio=none) %}
-    {% if barra and barra[-1].cls == 'bad' %}{% for b in barra %}{% if b.cls != 'bad' %}{% set corte.inicio = none %}{% elif corte.inicio is none %}{% set corte.inicio = loop.index0 %}{% endif %}{% endfor %}{% endif %}
+    {% if mediciones %}
+    <div class="ficha__ubicaciones">
+      <p class="meta" id="ultimas-ubicaciones">Última medición por ubicación</p>
+      <ul class="plate-regions" aria-labelledby="ultimas-ubicaciones">
+        {% for medicion in mediciones %}
+        <li>
+          <span>{{ medicion.nombre }}</span>
+          <span class="ficha__ubicacion"><span class="st st-{{ medicion.tono }}">{{ medicion.resultado }}</span>{% if medicion.latencia %}<span class="figure">{{ medicion.latencia }} ms</span>{% endif %}</span>
+          {% if medicion.detalle or medicion.ts %}
+          <small class="ficha__diagnostico">{% if medicion.detalle %}{{ medicion.detalle }}{% endif %}{% if medicion.detalle and medicion.ts %} · {% endif %}{% if medicion.ts %}<time datetime="{{ medicion.ts|iso }}">{{ medicion.ts|hora_cl }}</time> (Chile){% endif %}</small>
+          {% endif %}
+        </li>
+        {% endfor %}
+      </ul>
+    </div>
+    {% endif %}
+    {# La guía usa el inicio detectado por el motor. Los puntos resumen observaciones históricas. #}
     <figure class="corte">
-      <svg class="corte__svg" viewBox="0 0 480 64" preserveAspectRatio="none" role="img" aria-label="Disponibilidad de las últimas 24 horas en bloques de 30 minutos{% if corte.inicio is not none %}; falla continua desde las {{ barra[corte.inicio].t|hora_cl }}{% endif %}">
+      <svg class="corte__svg" viewBox="0 0 480 64" preserveAspectRatio="none" role="img" aria-label="Mediciones de las últimas 24 horas en bloques de 30 minutos{% if indice_corte is not none %}; caída detectada a las {{ falla_desde|hora_cl }}{% endif %}">
         {% for b in barra %}{% set x = loop.index0 * 10 + 5 %}
-        <g class="corte__col corte__col--{{ b.cls }}"><title>{{ b.t|hora_cl }}: {{ {'ok': 'respondió', 'warn': 'fallas parciales', 'bad': 'sin respuesta', 'none': 'sin datos'}[b.cls] }}</title>
+        <g class="corte__col corte__col--{{ b.cls }}"><title>{{ b.t|hora_cl }}: {{ {'ok': 'respondió', 'warn': 'hubo fallas', 'bad': 'hubo un tramo con al menos la mitad de las mediciones fallidas', 'none': 'sin datos'}[b.cls] }}</title>
           {% for k in range({'ok': 5, 'warn': 3, 'bad': 1, 'none': 1}[b.cls]) %}<circle cx="{{ x }}" cy="{{ 58 - k * 7 }}" r="{{ '2.2' if b.cls != 'none' else '1.2' }}"/>{% endfor %}
         </g>{% endfor %}
-        {% if corte.inicio is not none %}{% set cx = corte.inicio * 10 + 5 %}<line class="corte__guia" x1="{{ cx }}" y1="54" x2="{{ cx }}" y2="6"/><circle class="corte__marca" cx="{{ cx }}" cy="58" r="3"/>{% endif %}
+        {% if indice_corte is not none %}{% set cx = indice_corte * 10 + 5 %}<line class="corte__guia" x1="{{ cx }}" y1="54" x2="{{ cx }}" y2="6"/><circle class="corte__marca" cx="{{ cx }}" cy="58" r="3"/>{% endif %}
       </svg>
-      {% if corte.inicio is not none %}<figcaption class="corte__nota" data-pos="{{ '%.1f'|format(100 * (corte.inicio * 10 + 5) / 480) }}">Sin respuesta desde las <time class="figure">{{ barra[corte.inicio].t|hora_cl }}</time></figcaption>{% endif %}
+      {% if indice_corte is not none %}<figcaption class="corte__nota" data-pos="{{ '%.1f'|format(100 * (indice_corte * 10 + 5) / 480) }}">Caída detectada a las <time class="figure" datetime="{{ falla_desde|iso }}">{{ falla_desde|hora_cl }}</time></figcaption>{% endif %}
       <p class="axis"><span>hace 24 h</span><span>ahora</span></p>
     </figure>
     <ul class="ficha__evidencia" aria-label="Fuentes del estado">
@@ -62,14 +78,6 @@
       {% if not pago and official %}<li><a href="#h-oficial">Fuente oficial</a><span>{% if evidence.source_fresh %}Leída {{ official.fetched_at|hora_cl }} (Chile){% else %}Sin lectura reciente{% endif %}</span></li>{% endif %}
       <li><a href="#h-reportes">Reportes de visitantes</a><span>{{ evidence.reports }} {{ 'reciente' if evidence.reports == 1 else 'recientes' }}</span></li>
     </ul>
-    {% if st and st.regions %}
-    <div class="ficha__ubicaciones">
-    <p class="meta" id="ultimas-ubicaciones">{{ 'Última observación por ubicación' if state == 'desconocido' or not evidence.probes else 'Estado por ubicación' }}</p>
-    <ul class="plate-regions" aria-labelledby="ultimas-ubicaciones">
-      {% for reg, info in st.regions.items() %}<li><span>{{ reg|ubicacion }}</span><span class="ficha__ubicacion">{{ state_text(info.estado) }}{% if info.latencia_ms %}<span class="figure">{{ info.latencia_ms }} ms</span>{% endif %}</span></li>{% endfor %}
-    </ul>
-    </div>
-    {% endif %}
     {% if st %}<p class="since">Estado calculado <time datetime="{{ st.updated_at|iso }}" data-hace>{{ st.updated_at|hace }}</time>.</p>{% endif %}
   </section>
 
@@ -153,6 +161,7 @@
 
 <section class="panel ficha__seccion" aria-labelledby="h-mediciones">
   <h2 id="h-mediciones">Mediciones de isdown</h2>
+  {% if st and st.regions %}<p class="meta ficha__verificacion" data-confianza="{{ verificacion.confianza }}">{{ verificacion.descripcion }}.{% if verificacion.redes_que_corroboran %} {{ verificacion.redes_que_corroboran }} {{ 'red lo corrobora' if verificacion.redes_que_corroboran == 1 else 'redes lo corroboran' }}.{% endif %} Confianza de la verificación: {{ verificacion.confianza }}.{% if ultima %} Última comprobación <time datetime="{{ ultima|iso }}" data-hace>{{ ultima|hace }}</time>.{% endif %}</p>{% endif %}
   {% if st and st.regions %}
   <details class="plegable">
     <summary>Ver las mediciones por ubicación</summary>
@@ -160,7 +169,7 @@
   <table>
     <thead><tr><th scope="col">Ubicación</th><th scope="col">Detalle</th><th scope="col" class="num">Respuesta</th><th scope="col" class="state">Estado</th></tr></thead>
     <tbody>{% for reg, info in st.regions.items() %}
-      <tr><td><strong>{{ reg|ubicacion }}</strong></td><td>{{ info.detalle }}</td><td class="num">{% if info.latencia_ms %}{{ info.latencia_ms }} ms{% endif %}</td><td class="state">{{ state_text(info.estado) }}</td></tr>
+      <tr><td><strong>{{ reg|ubicacion }}</strong></td><td>{{ info.detalle }}</td><td class="num">{% if info.latencia_ms %}{{ info.latencia_ms }} ms{% endif %}</td><td class="state">{% if info.estado == 'restringido' %}<span class="st st-desconocido">Restringido</span>{% else %}{{ state_text(info.estado) }}{% endif %}</td></tr>
     {% endfor %}</tbody>
   </table>
   </div>

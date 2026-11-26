@@ -56,7 +56,8 @@
 .corte .axis { margin-block-start: var(--space-2xs); }
 .ficha__ubicaciones .meta { margin-block-end: var(--space-2xs); }
 .ficha .answer__plate .plate-regions { list-style: none; padding: 0; margin: 0; font-size: var(--text-sm); }
-.ficha .plate-regions li { margin: 0; display: flex; justify-content: space-between; flex-wrap: wrap; }
+.ficha .plate-regions li { margin: 0; padding-block: var(--space-2xs); display: flex; justify-content: space-between; flex-wrap: wrap; column-gap: var(--space-sm); border-block-end: var(--hair) solid var(--line-2); }
+.ficha__diagnostico { flex-basis: 100%; color: var(--muted); font-size: var(--text-xs); overflow-wrap: anywhere; }
 .ficha .answer__plate .plate-regions li span { color: var(--text-2); }
 .ficha .ficha__ubicacion { display: inline-flex; flex-wrap: wrap; justify-content: flex-end; align-items: baseline; gap: var(--space-xs); }
 .ficha .ficha__ubicacion .st { font-size: var(--text-sm); padding: 0; }

@@ -41,7 +41,7 @@ def observacion(st: ServiceState | None, estado: str) -> dict:
     return {
         "latencia": round(median(latencias)) if latencias else None,
         "evaluado": aware(st.updated_at).isoformat() if st and estado != "desconocido" else "",
-        "ubicaciones": sum(reg.get("estado") not in (None, "desconocido") for reg in regiones.values()),
+        "ubicaciones": sum(reg.get("estado") not in (None, "desconocido", "restringido") for reg in regiones.values()),
     }
 
 

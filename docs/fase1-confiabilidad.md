@@ -340,7 +340,7 @@ produce caídas.
 **Etapa A, local** (hecha: implementado y probado localmente):
 
 ```bash
-cd /c/Users/flevin/Documents/Pulso
+cd <carpeta-del-proyecto>
 .venv/Scripts/python.exe -m pytest -q
 cd probe-cloudflare && node --test
 ```
@@ -401,9 +401,10 @@ desacuerdos sin explicación.
   2. Descarga: `scripts/respaldo/descargar.ps1` se ejecuta como tarea programada de Windows al
      iniciar sesión y cada 6 h. Usa SFTP/SCP con tu llave SSH y verifica el SHA-256.
   3. Retención: conserva los últimos 14 archivos.
-  4. Marca de copia externa: el script deja la hora de la última descarga en el servidor
-     (`respaldos-cifrados/.ultima_copia_externa`). La salud la publica como edad y el programador
-     avisa al operador si pasan más de 72 h.
+  4. Marca de copia externa: después de verificar el SHA-256 de la copia más reciente, el
+     descargador publica el día UTC del volcado en `respaldos-cifrados/.ultima_copia_externa`.
+     La fecha permanece igual cuando se vuelve a comprobar el mismo volcado. La salud calcula
+     su antigüedad desde las 00:00 UTC de ese día y el programador avisa al operador si supera 72 h.
 - **Prueba de restauración:** `scripts/respaldo/probar_restauracion.sh` descifra en tu PC, levanta
   un PostgreSQL **temporal y aislado** (sin puertos publicados), restaura y verifica tablas y
   conteos. Después borra el contenedor. Nunca toca producción.
@@ -416,9 +417,27 @@ desacuerdos sin explicación.
     79 incidentes.
   - Un archivo alterado en un byte se rechaza («SHA-256 distinto»).
 
-  **No probado:** `generar_llaves.sh` real (pide una frase en forma interactiva), `descargar.ps1`
-  y `registrar_tarea.ps1` contra el servidor. Instalar el cron del servidor, la llave pública y la
-  tarea de Windows queda pendiente de tu autorización.
+  **Restauración del respaldo de producción (24-11-2026):** con autorización del operador,
+  se cifró el volcado del día en el VPS para transferirlo al PC y se comprobó su SHA-256 contra
+  el original. PostgreSQL 18.1 restauró el contenido en un contenedor sin red y recuperó 25
+  tablas, 407 servicios activos, 1.594.599 mediciones y 166 incidentes. Se eliminaron la copia
+  temporal, su llave y el contenedor con su volumen.
+
+  **Copia externa recurrente (24-11-2026):**
+
+  - El cron `/etc/cron.d/isdown-respaldo-cifrado` comprueba cada hora si hay un nuevo volcado
+    diario y ejecuta `/usr/local/sbin/isdown-cifrar-respaldo` con el certificado público. Usa
+    `flock` para evitar que se solapen ejecuciones.
+  - La tarea `isdown - descargar respaldo` descarga al iniciar sesión en Windows y cada seis
+    horas mientras la sesión esté activa. Su primera ejecución terminó con código 0. La copia
+    queda en `%LOCALAPPDATA%\isdown-respaldo`.
+  - La llave privada cifrada queda en `%USERPROFILE%\.isdown-respaldo` y su frase está protegida
+    con DPAPI para el usuario de Windows. Con esa llave se descifró la copia permanente y se
+    comprobó que corresponde, byte por byte, al volcado que se restauró. La recuperación tras
+    perder el perfil de Windows requiere conservar la llave y su frase en un lugar seguro.
+  - El servidor recibe la marca de la copia verificada. Sigue pendiente exponerla en
+    `/api/salud/detalle` y usarla para avisos, lo que requiere configurar la ruta y montar el
+    directorio en el contenedor web además del programador.
 
 ## 12. Monitoreo externo
 
@@ -426,7 +445,10 @@ desacuerdos sin explicación.
 |---|---|
 | La página responde | Monitor HTTP a `https://isdown.duckdns.org/` |
 | FastAPI, PostgreSQL, motor reciente y al menos una sonda | `GET /api/salud` → 200 o 503 |
-| Al menos 2 redes, ingesta reciente, sospechosas, programador y respaldo | `GET /api/salud/detalle` → `listo: true/false` (siempre 200, para leerlo) |
+| Al menos 2 redes, ingesta reciente, programador y respaldo si se configuró | `GET /api/salud/detalle` → `listo: true/false` (siempre 200, para leerlo) |
+
+Mientras la copia externa esté sin configurar, `respaldo_externo` devuelve `null` y `listo`
+puede seguir en `true`. Al configurar la marca, un archivo ausente o vencido afecta `listo`.
 
 **UptimeRobot Free** (pendiente; lo haces tú):
 

@@ -48,17 +48,17 @@ def test_operativo_con_tres_regiones():
         assert state_of(s, svc).state == "operativo"
 
 
-def test_una_region_falla_sola_no_cambia_el_estado():
+def test_una_region_falla_sola_se_muestra_sin_abrir_incidente():
     with session_scope() as s:
         svc = mk_service(s)
-        regions(s, "santiago", "saopaulo", "virginia")
+        regions(s, "santiago", "saopaulo")
         checks(s, svc, "santiago", ["timeout", "timeout", "ok"])
         checks(s, svc, "saopaulo", ["ok", "ok", "ok"])
-        checks(s, svc, "virginia", ["ok", "ok", "ok"])
         status.run(s)
         st = state_of(s, svc)
-        assert st.state == "operativo"  # una sola ubicación no basta para anunciarlo
-        assert any("Seguimos observando" in r for r in st.reasons)
+        assert st.state == "problemas"
+        assert any("El sitio responde desde otra red" in r for r in st.reasons)
+        assert s.query(Incident).count() == 0
 
 
 def test_dos_regiones_fallan_es_caido_y_abre_incidente():
@@ -92,8 +92,8 @@ def test_bloqueado_no_es_caida():
         checks(s, svc, "saopaulo", ["bloqueado"] * 3)
         status.run(s)
         st = state_of(s, svc)
-        assert st.state == "operativo"
-        assert st.regions["santiago"]["detalle"] == "responde pero filtra robots"
+        assert st.state == "operativo" and "monitoreo restringido" in st.reasons[0]  # alcanzable, contenido sin verificar
+        assert st.regions["santiago"]["estado"] == "restringido" and st.regions["santiago"]["evidencia"] == "ACCESS_RESTRICTED"
 
 
 def test_sitio_que_siempre_falla_es_no_verificable():
@@ -318,5 +318,22 @@ def test_una_sola_ubicacion_lenta_no_es_lento():
                         status_code=200, latency_ms=9000))
             s.add(Check(service_id=svc.id, region="casa", ts=now - timedelta(seconds=60 * i + 5), kind="ok",
                         status_code=200, latency_ms=420))
+        status.run(s)
+        assert state_of(s, svc).state == "operativo"
+
+
+def test_vuelve_a_funcionar_con_la_primera_respuesta_buena():
+    """Las fallas viejas no retienen el «caído» una vez que las ubicaciones ya responden."""
+    with session_scope() as s:
+        svc = mk_service(s)
+        regions(s, "santiago", "saopaulo")
+        seen_ok(s, svc)
+        checks(s, svc, "santiago", ["timeout", "timeout", "timeout"])
+        checks(s, svc, "saopaulo", ["timeout", "timeout", "timeout"])
+        status.run(s)
+        assert state_of(s, svc).state == "caido"
+        s.query(Check).filter(Check.service_id == svc.id, Check.region.in_(["santiago", "saopaulo"])).delete()
+        checks(s, svc, "santiago", ["ok", "timeout", "timeout"])
+        checks(s, svc, "saopaulo", ["ok", "timeout", "timeout"])
         status.run(s)
         assert state_of(s, svc).state == "operativo"

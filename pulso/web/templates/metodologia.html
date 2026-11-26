@@ -18,16 +18,26 @@
 <h2>Cómo decidimos el estado</h2>
 <ul>
   <li><strong>Caído</strong>: no responde desde al menos dos ubicaciones (y la mitad de las activas), o la empresa declara una falla mayor.</li>
-  <li><strong>Con problemas</strong>: falla desde dos ubicaciones, o muchas más personas que lo normal lo están reportando, o una fuente externa detecta una caída en su red. Si falla una sola ubicación y las demás responden, no cambiamos el estado: lo anotamos y seguimos observando.</li>
+  <li><strong>Con problemas</strong>: vemos fallas repetidas en parte de las redes, un aumento fuera de lo normal en los reportes o una señal externa. Si una red falla y solo otra responde, la ficha muestra el problema parcial. Si dos redes responden, el detalle conserva la falla observada por la otra red.</li>
   <li>Un sitio que nos redirige en bucle, o que tiene un certificado con la cadena incompleta (algo común en sitios públicos), <strong>responde</strong>: no lo marcamos como caído.</li>
   <li><strong>Lento</strong>: responde, pero mucho más lento que su normal, visto desde al menos 2 ubicaciones.</li>
   <li><strong>Sin datos</strong>: no tenemos mediciones, o el sitio bloquea a las sondas de forma permanente.</li>
+  <li><strong>Alcanzable</strong>: el sitio rechaza la petición de nuestras sondas, pero su conexión y su certificado responden. Lo mostramos como «Funciona» con la verificación indicada: no leemos su contenido.</li>
 </ul>
 <p>Un sitio que responde «acceso denegado» a nuestras sondas (muchos bancos lo hacen), o una página anti-robots aunque venga con un código de error (por ejemplo, la página «temporalmente no disponible» que Amazon y Prime Video muestran solo a programas automáticos), <strong>no</strong> se considera caído: está respondiendo. En esos casos dependemos de los reportes de las personas y de la página oficial para detectar una falla real.</p>
 <h2>Cuándo enviamos un aviso</h2>
 <p>En pagos, si un aviso lleva al menos 24 horas sin novedades y el proveedor marca como operativos todos los componentes asociados, lo mostramos en la ficha como abierto sin novedades. Su última actualización se distingue de la hora en que leímos la fuente.</p>
 <p>El historial conserva las interrupciones breves. Para avisar por Telegram pedimos mediciones nuevas que sostengan la falla durante al menos {{ alert_minutes }} min desde dos redes, o confirmación reciente de una falla mayor o crítica por el proveedor. En pagos, el aviso oficial debe afectar al componente principal que vigilamos.</p>
 <p>La duración observada va desde que detectamos el problema hasta que vimos la recuperación. Mostramos por separado cuándo se confirmó el cierre y solo enviamos un aviso de recuperación si antes enviamos el de caída.</p>
+<h2>Cuando un sitio protege su contenido</h2>
+<p>Algunos sitios rechazan a los programas automáticos (un 403, un reto anti-robots o un límite de consultas). Eso no significa que estén caídos: el sitio respondió. En ese caso no insistimos ni intentamos saltarnos la protección. Comprobamos solo la conexión y el certificado TLS (como máximo una vez cada 5 minutos por sitio) y mostramos «Alcanzable» con la confianza que corresponde. Si el sitio realmente cae, lo vemos como falla de conexión, de DNS o de certificado, por los reportes de las personas o por su página de estado oficial.</p>
+<h2>Para equipos de seguridad: cómo reconocer nuestras sondas</h2>
+<ul>
+  <li>User-Agent: <code>isdownMonitor/1.0 (+https://isdown.duckdns.org/metodologia)</code>.</li>
+  <li>Una petición <code>HEAD</code> (o <code>GET</code> de hasta 32 KB si el sitio no acepta <code>HEAD</code>) a la página de inicio, una vez por minuto desde cada ubicación. Sin cookies, sin JavaScript, sin iniciar sesión. Respetamos <code>Retry-After</code> y reducimos la frecuencia ante restricciones persistentes.</li>
+  <li>Salida de la sonda del centro de datos: <code><IP-del-servidor></code> (Santiago). La sonda de Cloudflare sale por <a href="https://www.cloudflare.com/ips/" rel="noopener">los rangos publicados por Cloudflare</a>. La sonda residencial tiene una IP variable.</li>
+  <li>Si quieres que verifiquemos tu servicio por completo, podemos usar una dirección de salud que nos indiques o las IP que autorices. <a href="/terminos">Escríbenos desde la página de contacto</a>.</li>
+</ul>
 <h2>Límites</h2>
 <ul>
   <li>Medimos la página de inicio: puede funcionar y aun así fallar el inicio de sesión, los pagos o la app.</li>

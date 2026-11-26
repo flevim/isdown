@@ -235,7 +235,7 @@ servicio = [
   { slug = "cfe", nombre = "CFE", categoria = "Servicios básicos", pais = "MX", url = "https://www.cfe.mx/" },
   { slug = "imss", nombre = "IMSS", categoria = "Gobierno", pais = "MX", url = "https://www.imss.gob.mx/" },
   { slug = "gob-mx", nombre = "gob.mx", categoria = "Gobierno", pais = "MX", url = "https://www.gob.mx/" },
-  { slug = "ine", nombre = "INE", categoria = "Gobierno", pais = "MX", url = "https://www.ine.mx/" },
+  { slug = "ine", nombre = "INE México", categoria = "Gobierno", pais = "MX", url = "https://www.ine.mx/", alias = ["ine mx", "instituto nacional electoral"] },
   { slug = "liverpool", nombre = "Liverpool", categoria = "Compras", pais = "MX", url = "https://www.liverpool.com.mx/" },
   { slug = "coppel", nombre = "Coppel", categoria = "Compras", pais = "MX", url = "https://www.coppel.com/" },
   { slug = "walmart-mexico", nombre = "Walmart México", categoria = "Compras", pais = "MX", url = "https://www.walmart.com.mx/" },
