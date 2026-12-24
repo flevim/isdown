@@ -34,4 +34,7 @@ def fresh_db():
     eng = get_engine()
     Base.metadata.drop_all(eng)
     Base.metadata.create_all(eng)
+    from pulso import limites
+    for lim in (limites.SITIO_MIN, limites.SITIO_HORA, limites.TELEGRAM, limites.API):
+        lim.reiniciar()
     yield

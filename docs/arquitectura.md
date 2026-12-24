@@ -65,3 +65,13 @@ mismo está con problemas, o si fallan ≥ 3 servicios que dependen de él (y �
 
 Consenso por redes, modos de sonda, sondas sospechosas, protocolo v2 firmado para la sonda de
 Cloudflare Workers, salud detallada y respaldo cifrado: ver [fase1-confiabilidad.md](fase1-confiabilidad.md).
+
+## Protección de /api/*
+
+Las rutas `/api/*` existen para el propio sitio; la API para desarrolladores (`/api/v1`) está apagada
+(`PULSO_PUBLIC_API_ENABLED=false`). Un middleware (`proteger_api`, `pulso/web/app.py`) limita las rutas internas a
+120 solicitudes por minuto y 5000 por hora por IP (IPv6 por bloque /64) y rechaza con 403 las que otro sitio dispara desde un
+navegador (`Sec-Fetch-Site: cross-site`). Quedan fuera las sondas (firmadas con HMAC), el monitor externo
+(`/api/salud`), la analítica y la API pública, que tienen su propio control. El límite es en memoria, de un solo
+proceso: si algún día hay varios, hay que moverlo al proxy o a la base de datos. Esto frena el uso abusivo; una clave
+por usuario solo tiene sentido cuando exista la API para desarrolladores.

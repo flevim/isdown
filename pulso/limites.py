@@ -9,6 +9,7 @@ La identidad para limitar es un hash de la IP con sal diaria: la IP no se guarda
 from __future__ import annotations
 
 import hashlib
+import ipaddress
 import threading
 import time
 from collections import OrderedDict
@@ -19,16 +20,17 @@ _lock = threading.Lock()
 
 
 class Limitador:
-    """Ventana fija por minuto: `por_minuto` solicitudes por cliente. Memoria acotada (LRU)."""
+    """Ventana fija: `por_minuto` solicitudes por cliente en cada ventana (60 s por defecto).
+    Memoria acotada (LRU). Con `ventana_s=3600` el mismo límite se mide por hora."""
 
-    def __init__(self, por_minuto: int, max_clientes: int = 20_000):
-        self.por_minuto, self.max_clientes = por_minuto, max_clientes
+    def __init__(self, por_minuto: int, max_clientes: int = 20_000, ventana_s: int = 60):
+        self.por_minuto, self.max_clientes, self.ventana_s = por_minuto, max_clientes, ventana_s
         self._datos: OrderedDict[str, tuple[int, int]] = OrderedDict()
 
     def permitir(self, cliente: str, ahora: float | None = None) -> tuple[bool, int, int]:
         """(permitido, restantes, segundos_para_reintentar)."""
         ahora = time.time() if ahora is None else ahora
-        ventana = int(ahora // 60)
+        ventana = int(ahora // self.ventana_s)
         with _lock:
             v, n = self._datos.get(cliente, (ventana, 0))
             if v != ventana:
@@ -39,7 +41,7 @@ class Limitador:
             while len(self._datos) > self.max_clientes:
                 self._datos.popitem(last=False)
         restantes = max(0, self.por_minuto - n)
-        return n <= self.por_minuto, restantes, 60 - int(ahora % 60)
+        return n <= self.por_minuto, restantes, self.ventana_s - int(ahora % self.ventana_s)
 
     def reiniciar(self) -> None:
         with _lock:
@@ -72,7 +74,19 @@ class Cache:
             self._datos.clear()
 
 
+def _identidad_de_red(ip: str | None) -> str:
+    """IPv4 tal cual; IPv6 por bloque /64 (quien tiene un /64 dispone de 2^64 direcciones y rotaría la clave)."""
+    try:
+        direccion = ipaddress.ip_address(ip or "")
+    except ValueError:
+        return ip or "?"
+    if direccion.version == 6:
+        return str(ipaddress.ip_network(f"{direccion}/64", strict=False))
+    return str(direccion)
+
+
 def cliente(ip: str | None) -> str:
+    ip = _identidad_de_red(ip)
     dia = time.strftime("%Y-%m-%d", time.gmtime())
     return hashlib.sha256(f"{get_settings().report_ip_salt}|limite|{dia}|{ip or '?'}".encode()).hexdigest()[:24]
 
@@ -82,4 +96,10 @@ EMBED = Limitador(por_minuto=120)     # widgets (cada visitante del sitio extern
 EVENTOS = Limitador(por_minuto=30)    # analítica anónima
 RUM = Limitador(por_minuto=120)       # muestras de experiencia real (el navegador ya muestrea)
 VINCULOS = Limitador(por_minuto=5)    # enlaces de Telegram
+# Rutas /api/* que usa el propio sitio (estado, ficha, búsqueda, métricas). Un visitante normal hace
+# unas pocas por minuto; esto frena a quien las use como API sin permiso.
+SITIO_MIN = Limitador(por_minuto=120, max_clientes=100_000)
+SITIO_HORA = Limitador(por_minuto=5000, max_clientes=100_000, ventana_s=3600)  # una pestaña abierta hace ~60 por hora; admite una oficina entera tras una IP
+# Comandos al bot de Telegram por chat (una persona no escribe más de 20 por minuto).
+TELEGRAM = Limitador(por_minuto=20, max_clientes=5_000)
 CACHE = Cache(ttl=30)                 # respuestas públicas ya calculadas

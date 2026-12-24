@@ -121,6 +121,9 @@ class Settings(BaseSettings):
     # Alertas públicas en autoservicio (botón "Recibir alertas" y vínculos de un solo uso). Apagado
     # hasta verificar con el bot real una apertura y un cierre (docs/producto.md).
     public_alerts: bool = False
+    # Chats de Telegram autorizados además del operador (ids separados por coma). Con
+    # public_alerts apagado el bot ignora a cualquier otro chat.
+    telegram_allowed_chats: str = ""
     contact_email: str = ""  # aparece en la página de términos
 
     # Simulacro: host interno que la sonda puede revisar aunque sea privado (solo pruebas)

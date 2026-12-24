@@ -27,7 +27,7 @@ from sqlalchemy.orm import Session
 from .. import alerta, avisos, barra, catalog, evidencia, failover, geo, incidentes as tiempos, salud
 from ..config import get_settings
 from ..db import aware, create_all, get_db, session_scope, utcnow
-from .. import buscar, metricas, sondas, pagos, regiones_cl, reportes
+from .. import buscar, limites, metricas, sondas, pagos, regiones_cl, reportes
 from ..models import Aggregate5m, Check, Correction, Dependency, ExternalSignal, Incident, OfficialStatus, PaymentStatus, Region, Report, Service, ServiceState
 from ..sources import noticias
 from ..sources.deps import PROVIDER_ALIASES, provider_name
@@ -77,6 +77,34 @@ async def ocultar_api_publica(request: Request, call_next):
         if (ruta == "/api/v1" or ruta.startswith("/api/v1/") or ruta.startswith("/desarrolladores")
                 or ruta.startswith("/api/docs") or ruta == "/api/openapi.json"):
             return PlainTextResponse("No encontrado", status_code=404)
+    return await call_next(request)
+
+
+# Rutas /api/* con su propio control: las sondas firman con HMAC, el monitor externo necesita /api/salud,
+# y la analítica y las muestras de rendimiento ya tienen su límite.
+# Con coincidencia exacta o por prefijo según el caso: /api/rum/resumen (consulta pública) sí se limita.
+_API_EXACTAS_SIN_LIMITE = ("/api/salud", "/api/rum", "/api/eventos")
+_API_PREFIJOS_SIN_LIMITE = ("/api/interno/", "/api/v1/", "/api/piloto/")  # sondas (HMAC), API pública, tiendas piloto (Bearer)
+
+
+@app.middleware("http")
+async def proteger_api(request: Request, call_next):
+    """Las rutas /api/* existen para el propio sitio, no como API pública (esa sigue apagada).
+    1) Un navegador que las llame desde otro sitio se rechaza (Sec-Fetch-Site: cross-site).
+    2) Cada IP tiene un tope por minuto y por hora; pasado el tope, 429 con Retry-After.
+    Un programa que no sea navegador puede omitir la cabecera del punto 1: lo que realmente lo frena es el punto 2."""
+    ruta = request.url.path
+    if (ruta.startswith("/api/") and ruta.rstrip("/") not in _API_EXACTAS_SIN_LIMITE
+            and not ruta.startswith(_API_PREFIJOS_SIN_LIMITE)):
+        if request.headers.get("sec-fetch-site") == "cross-site":
+            return JSONResponse({"error": {"codigo": "origen", "mensaje": "Origen no permitido."}}, status_code=403,
+                                headers={"Cache-Control": "no-store"})
+        cliente = limites.cliente(request.client.host if request.client else None)
+        for limite in (limites.SITIO_MIN, limites.SITIO_HORA):
+            ok, _, reintento = limite.permitir(cliente)
+            if not ok:
+                return JSONResponse({"error": {"codigo": "limite", "mensaje": "Demasiadas solicitudes. Intenta más tarde."}},
+                                    status_code=429, headers={"Retry-After": str(reintento), "Cache-Control": "no-store"})
     return await call_next(request)
 
 

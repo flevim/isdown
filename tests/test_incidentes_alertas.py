@@ -149,6 +149,7 @@ def test_telegram_alta_baja_y_cierre_solo_a_quien_recibio_la_apertura(monkeypatc
     monkeypatch.setattr(cfg, "telegram_bot_token", "123:prueba")
     monkeypatch.setattr(cfg, "telegram_bot_username", "EjemploPulsoBot")
     monkeypatch.setattr(cfg, "telegram_chat_id", "99")
+    monkeypatch.setattr(cfg, "public_alerts", True)  # el flujo de suscriptores públicos solo existe con las alertas públicas encendidas
     monkeypatch.setattr(avisos, "utcnow", lambda: now)
     with session_scope() as db:
         sid = nuevo_servicio(db).id

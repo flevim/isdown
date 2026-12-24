@@ -10,6 +10,7 @@ import httpx
 from sqlalchemy import delete, func, or_, select, text
 from sqlalchemy.orm import Session
 
+from . import limites
 from .config import get_settings
 from .db import aware, session_scope, utcnow
 from .incidentes import duracion
@@ -20,6 +21,16 @@ from .pagos import PROVEEDORES
 log = logging.getLogger(__name__)
 MAX_FOLLOWS = 30
 MAX_CHATS_PER_RUN = 5
+
+
+def chat_autorizado(chat: str) -> bool:
+    """El bot solo atiende al operador y a los chats de la lista, salvo que las alertas públicas estén encendidas.
+    Que `public_alerts` esté apagado no basta con ocultar el botón de la web: cualquiera que conozca el
+    nombre del bot podría escribirle y quedar suscrito."""
+    cfg = get_settings()
+    if cfg.public_alerts or (cfg.telegram_chat_id and chat == cfg.telegram_chat_id):
+        return True
+    return chat in {c.strip() for c in cfg.telegram_allowed_chats.split(",") if c.strip()}
 
 
 def enabled() -> bool:
@@ -194,9 +205,14 @@ def _poll(s: Session, now: datetime, username: str) -> dict[str, str]:
         chat = message.get("chat", {})
         if chat.get("type") == "private" and chat.get("id") and isinstance(message.get("text"), str):
             chat_id = str(chat["id"])
-            reply = _command(s, chat_id, message["text"], now, username)
-            if reply:
-                responses[chat_id] = reply
+            if not chat_autorizado(chat_id):
+                log.info("Mensaje de Telegram ignorado: chat no autorizado")
+            elif not limites.TELEGRAM.permitir(f"tg:{chat_id}")[0]:
+                log.info("Mensaje de Telegram ignorado: demasiados comandos de un mismo chat")
+            else:
+                reply = _command(s, chat_id, message["text"], now, username)
+                if reply:
+                    responses[chat_id] = reply
         cursor.last_result = {"offset": update["update_id"] + 1}
     if updates:
         cursor.last_run_at = now
@@ -235,12 +251,13 @@ def _deliver(s: Session, now: datetime, responses: dict[str, str], username: str
     pausados = set(s.scalars(select(TelegramChat.chat_id).where(TelegramChat.paused_at.is_not(None)))) if incidents else set()
     for inc, svc in incidents:
         chats = {chat for chat, followed in follows.get(svc.id, {}).items()
-                 if followed <= aware(inc.alert_ready_at) and chat not in pausados}
+                 if followed <= aware(inc.alert_ready_at) and chat not in pausados and chat_autorizado(chat)}
         if inc.ended_at is not None:
             # El cierre llega a quien recibió la apertura (o el aviso de "en curso" al suscribirse),
             # aunque se haya suscrito después de confirmarse el incidente.
             chats |= {chat for (iid, chat), row in deliveries.items()
-                      if iid == inc.id and row.opened_at and not row.closed_at and chat not in pausados}
+                      if iid == inc.id and row.opened_at and not row.closed_at and chat not in pausados
+                      and chat_autorizado(chat)}
         if operator:
             chats.add(operator)
         for chat in sorted(chats):
