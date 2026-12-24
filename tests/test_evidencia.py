@@ -54,8 +54,8 @@ def test_un_403_no_se_asume_de_cloudflare():
     assert evidencia.retry_after("HTTP 429 (Retry-After 90)") == 90 and evidencia.retry_after("HTTP 429") is None
 
 
-def test_hay_14_evidencias_y_cada_una_tiene_motivo():
-    assert len(evidencia.TODAS) == 14 and set(evidencia.MOTIVO) == set(evidencia.TODAS)
+def test_hay_16_evidencias_y_cada_una_tiene_motivo():
+    assert len(evidencia.TODAS) == 16 and set(evidencia.MOTIVO) == set(evidencia.TODAS)
 
 
 # ------------------------------------------------------------------ consenso
@@ -188,7 +188,7 @@ def casa(monkeypatch):
     monkeypatch.setattr(cfg, "probe_secrets", {"santiago-hogar": SECRETO_CASA})
     monkeypatch.setattr(cfg, "probe_scopes", {})
     monkeypatch.setattr(cfg, "probe_modes", {})
-    monkeypatch.setattr(cfg, "probe_exclude", {"santiago-hogar": ["servicio-vetado", "ebay"]})
+    monkeypatch.setattr(cfg, "probe_exclude", {"santiago-hogar": ["fiscalia", "ebay"]})
     monkeypatch.setattr(cfg, "probe_fallback", {"santiago-hogar": ["ebay"]})
     monkeypatch.setattr(cfg, "alert_probe_networks", REDES)
     with TestClient(app) as c:
@@ -204,9 +204,9 @@ def _objetivos(c):
 
 def test_el_veto_se_aplica_tambien_en_el_protocolo_v2(casa):
     slugs = _objetivos(casa)
-    assert "bancoestado" in slugs and "tribunal-constitucional" not in slugs   # vetado: no se mide nunca
+    assert "bancoestado" in slugs and "fiscalia" not in slugs   # vetado: no se mide nunca
     assert "ebay" not in slugs                                                  # respaldo: sin restricción, no se pide
-    tc = ids("tribunal-constitucional")[0]
+    tc = ids("fiscalia")[0]
     r = post(casa, "/api/interno/v2/resultados", lote([resultado(tc)]), secreto=SECRETO_CASA, probe="santiago-hogar")
     assert r.json()["guardados"] == 0 and r.json()["motivos"] == {"fuera_de_alcance": 1}
 
@@ -333,7 +333,7 @@ def test_metodologia_explica_el_alcanzable_y_como_reconocer_a_las_sondas():
     with TestClient(app) as c:
         html = c.get("/metodologia").text
     assert "Alcanzable" in html and "Para equipos de seguridad" in html
-    assert "isdownMonitor/1.0" in html and "<IP-del-servidor>" in html and "/terminos" in html
+    assert "isdownMonitor/1.0" in html and "/monitor" in html and "/terminos" in html
     assert "186.103" not in html  # la IP de la sonda residencial no se publica
 
 

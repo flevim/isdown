@@ -43,11 +43,12 @@ def test_muestras_nuevas_redes_distintas_y_recuperacion_observada(monkeypatch):
         monkeypatch.setattr(cfg, "alert_probe_networks", {})
         medir(db, svc, sondas, t0 + timedelta(minutes=6), "timeout")
         assert aware(inc.alert_ready_at) == t0 + timedelta(minutes=6)
-        for minuto in range(7, 14):
+        for minuto in range(7, 17):
             medir(db, svc, sondas, t0 + timedelta(minutes=minuto), "ok")
-        assert aware(inc.recovered_at) == t0 + timedelta(minutes=7)
-        assert aware(inc.ended_at) == t0 + timedelta(minutes=12)
-        assert duracion(inc) == "7 min"
+        # La recuperación se anuncia recién con 3 mediciones correctas por red (t0+9), no con la primera.
+        assert aware(inc.recovered_at) == t0 + timedelta(minutes=9)
+        assert aware(inc.ended_at) == t0 + timedelta(minutes=14)
+        assert duracion(inc) == "9 min"
 
 
 def test_corte_breve_permanece_en_historial_sin_habilitar_aviso():
@@ -59,10 +60,11 @@ def test_corte_breve_permanece_en_historial_sin_habilitar_aviso():
         medir(db, svc, sondas, t0 - timedelta(minutes=2), "ok")
         for minuto in (-1, 0, 1):
             medir(db, svc, sondas, t0 + timedelta(minutes=minuto), "timeout")
-        for minuto in range(2, 9):
+        for minuto in range(2, 11):
             medir(db, svc, sondas, t0 + timedelta(minutes=minuto), "ok")
         inc = db.scalar(select(Incident))
-        assert inc.ended_at and inc.alert_ready_at is None and duracion(inc) == "2 min"
+        # 3 OK (t0+4) y luego 5 min de cierre: el corte breve no habilita aviso.
+        assert inc.ended_at and inc.alert_ready_at is None and duracion(inc) == "4 min"
 
 
 def test_recuperacion_parcial_no_cierra_incidente():
@@ -85,14 +87,19 @@ def test_recuperacion_parcial_no_cierra_incidente():
         assert inc.recovered_at is None and inc.ended_at is None and inc.alert_checked_at is None
 
         for minuto in range(14, 22):
-            medir(db, svc, sondas[:1], t0 + timedelta(minutes=minuto), "ok")
+            fecha = t0 + timedelta(minutes=minuto)
+            # La red residencial sigue reportando (y fallando); no es falta de datos.
+            sondas[1].last_seen_at = fecha
+            db.add(Check(service_id=svc.id, region=sondas[1].name, ts=fecha, kind="timeout"))
+            medir(db, svc, sondas[:1], fecha, "ok")
             assert svc.state.state == "problemas"
         assert inc.recovered_at is None and inc.ended_at is None
 
-        for minuto in range(22, 28):
+        for minuto in range(22, 31):
             medir(db, svc, sondas, t0 + timedelta(minutes=minuto), "ok")
-        assert aware(inc.recovered_at) == t0 + timedelta(minutes=22)
-        assert aware(inc.ended_at) == t0 + timedelta(minutes=27)
+        # Tres OK desde ambas redes recién en t0+24; el cierre espera 5 min más.
+        assert aware(inc.recovered_at) == t0 + timedelta(minutes=24)
+        assert aware(inc.ended_at) == t0 + timedelta(minutes=29)
 
 
 def test_fuente_antigua_no_califica_y_una_fresca_califica_de_inmediato():

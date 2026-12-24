@@ -369,6 +369,19 @@ def test_eventos_limite(c):
 
 
 # ------------------------------------------------------------------ SEO y compartir
+def test_api_publica_se_puede_apagar_sin_romper_mi_radar(c, monkeypatch):
+    cfg = get_settings()
+    monkeypatch.setattr(cfg, "public_api_enabled", False)
+    for ruta in ("/api/v1/servicios", "/api/v1/radar?servicios=khipu", "/desarrolladores",
+                 "/api/docs", "/api/openapi.json"):
+        assert c.get(ruta).status_code == 404, ruta
+    assert "/desarrolladores" not in c.get("/").text
+    assert "/desarrolladores" not in c.get("/sitemap.xml").text
+    r = c.get("/api/radar", params={"servicios": "khipu"}, headers={"X-Isdown-Internal": "1"})
+    assert r.status_code == 200 and r.json()["servicios"][0]["slug"] == "khipu"
+    assert c.get("/api/radar", params={"servicios": "khipu"}).status_code == 403
+
+
 def test_sitemap_canonical_y_robots(c):
     mapa = c.get("/sitemap.xml").text
     assert "/widgets" in mapa and "/desarrolladores" in mapa and "/mi-radar" not in mapa

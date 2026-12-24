@@ -7,12 +7,14 @@ ni como caída ni como disponibilidad.
 ## Decisiones de arquitectura
 
 1. **Una taxonomía central, sin migrar la base** (`pulso/evidencia.py`). Cada medición se traduce a una de
-   14 evidencias a partir de lo que ya se guarda (`kind`, código HTTP, detalle). Se separan tres mundos:
+   16 evidencias a partir de lo que ya se guarda (`kind`, código HTTP, detalle). Se separan tres mundos:
    - el servicio funciona: `HEALTHY`;
    - el servicio falla de verdad: `SERVER_ERROR`, `UPSTREAM_ERROR`, `TIMEOUT`, `DNS_ERROR`, `TLS_ERROR`,
-     `CONNECTION_ERROR`;
+     `CONNECTION_ERROR`, `CONTENIDO_INESPERADO`;
    - el servicio no deja medirlo (limitación de la sonda): `ACCESS_RESTRICTED`, `AUTH_REQUIRED`,
      `BOT_CHALLENGE`, `RATE_LIMITED`.
+   - `MAINTENANCE` es una ventana informada (no es caída); `ENDPOINT_NOT_FOUND`, `PROBE_OFFLINE` y
+     `UNKNOWN` completan la lista.
 
    `ENDPOINT_NOT_FOUND`, `PROBE_OFFLINE` y `UNKNOWN` completan la lista.
 2. **Un 403 no se asume de Cloudflare.** Las sondas anotan en el detalle las pistas de las cabeceras
@@ -64,6 +66,34 @@ PULSO_FAILOVER_MIN_INTERVAL_SECONDS=300
 
 Todo servicio de `PULSO_PROBE_FALLBACK` debe estar también en `PULSO_PROBE_EXCLUDE`. El Tribunal
 Constitucional **no** debe ir en el respaldo: así nunca se mide desde la red de casa.
+
+## Red sin alcance
+
+Una red puede fallar de forma sostenida un sitio que otras redes ven bien (p. ej. una sonda fuera de Chile ante un sitio
+que restringe por país). Eso no es una caída del sitio. Una red R está **sin alcance** para un servicio cuando:
+
+1. no tiene ninguna medición `ok` en los últimos `PULSO_DIVERGENCIA_MINUTOS` (60 por omisión), pero sí mediciones
+   recientes que fallan y lleva midiendo ese servicio durante toda la ventana (no es falta de datos); y
+2. al menos **2 redes independientes distintas** (`PULSO_ALERT_PROBE_NETWORKS`) tienen su última medición reciente `ok`.
+
+Si no se cumplen ambas (p. ej. un sitio medido solo por 2 redes) no cambia nada. Una red con varias sondas solo queda sin alcance
+si fallan todas. La región se guarda en `ServiceState.regions` con `estado: "sin_alcance"` y se trata como las restringidas:
+fuera del consenso, de «Falla desde…», de la caída y de la exigencia de «recuperación verificada desde dos redes».
+El estado lo deciden las otras redes y se añade el motivo «<red> no alcanza este sitio desde hace más de 1 h, pero otras
+2 redes sí (probable restricción por país o por red)». Se reevalúa en cada ciclo: con una medición `ok` de esa red, o si
+otra red deja de ver bien el sitio, vuelve al consenso. Una caída real (todas las redes, o 2 de 3) no cambia.
+
+**Histéresis (evita el vaivén).** Para *entrar* a «sin alcance», las otras 2 redes deben llevar estables: ninguna medición no ok en los
+últimos `PULSO_DIVERGENCIA_ESTABLE_MINUTOS` (15 por omisión; 0 quita la exigencia). Así, si las 3 redes cayeron y las otras 2 ya
+se recuperaron pero Cloudflare tarda más, no se la saca del consenso de inmediato. Para *mantenerse* (la región ya lo estaba en el
+estado anterior) basta con que cada una de las otras 2 redes tenga un ok en los últimos 10 min: una falla suelta no la devuelve al
+consenso, pero sin ningún ok de una de ellas durante 10 min sí. Un par pausado por el breaker, vetado o restringido no cuenta como red
+que responde. El estado previo se lee de `ServiceState.regions`; no hay tablas nuevas.
+`PULSO_DIVERGENCIA_MINUTOS=0` apaga la regla; la ventana debe caber en `raw_checks_hours` (48 h).
+
+La historia sale de **una** consulta agregada por ejecución del motor (mínimo y último `ok` por servicio y sonda en la
+ventana, por el índice de `checks.ts`), sin tablas nuevas. La ficha muestra «No alcanza este sitio» en tono neutro y
+`/api/metricas` cuenta los pares servicio-red en `redes_sin_alcance` (total y por red).
 
 ## Interfaz y API
 

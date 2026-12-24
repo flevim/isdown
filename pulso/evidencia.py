@@ -29,14 +29,18 @@ TIMEOUT = "TIMEOUT"
 DNS_ERROR = "DNS_ERROR"
 TLS_ERROR = "TLS_ERROR"
 CONNECTION_ERROR = "CONNECTION_ERROR"
+CONTENIDO_INESPERADO = "CONTENIDO_INESPERADO"
+MAINTENANCE = "MAINTENANCE"
 PROBE_OFFLINE = "PROBE_OFFLINE"
 UNKNOWN = "UNKNOWN"
 
 TODAS = (HEALTHY, ACCESS_RESTRICTED, AUTH_REQUIRED, BOT_CHALLENGE, RATE_LIMITED, ENDPOINT_NOT_FOUND, SERVER_ERROR,
-         UPSTREAM_ERROR, TIMEOUT, DNS_ERROR, TLS_ERROR, CONNECTION_ERROR, PROBE_OFFLINE, UNKNOWN)
+         UPSTREAM_ERROR, TIMEOUT, DNS_ERROR, TLS_ERROR, CONNECTION_ERROR, CONTENIDO_INESPERADO, MAINTENANCE,
+         PROBE_OFFLINE, UNKNOWN)
 
 RESTRINGIDAS = frozenset({ACCESS_RESTRICTED, AUTH_REQUIRED, BOT_CHALLENGE, RATE_LIMITED})
-FALLAS_DEL_SERVICIO = frozenset({SERVER_ERROR, UPSTREAM_ERROR, TIMEOUT, DNS_ERROR, TLS_ERROR, CONNECTION_ERROR})
+FALLAS_DEL_SERVICIO = frozenset({SERVER_ERROR, UPSTREAM_ERROR, TIMEOUT, DNS_ERROR, TLS_ERROR, CONNECTION_ERROR,
+                                 CONTENIDO_INESPERADO})
 
 # Texto para personas: qué pasó y por qué no prueba nada del servicio.
 MOTIVO = {
@@ -52,6 +56,8 @@ MOTIVO = {
     DNS_ERROR: "El nombre no resuelve (DNS)",
     TLS_ERROR: "Error de certificado o TLS",
     CONNECTION_ERROR: "Rechazó la conexión",
+    CONTENIDO_INESPERADO: "La página no tiene el contenido esperado",
+    MAINTENANCE: "El sitio está en mantenimiento",
     PROBE_OFFLINE: "La sonda no está midiendo",
     UNKNOWN: "Resultado sin clasificar",
 }
@@ -116,6 +122,10 @@ def clasificar(kind: str, status_code: int | None = None, detalle: str | None = 
         if status_code in (502, 503, 504):
             return Evidencia(UPSTREAM_ERROR, MOTIVO[UPSTREAM_ERROR])
         return Evidencia(SERVER_ERROR, MOTIVO[SERVER_ERROR])
+    if kind == "contenido":
+        return Evidencia(CONTENIDO_INESPERADO, MOTIVO[CONTENIDO_INESPERADO])
+    if kind == "mantenimiento":
+        return Evidencia(MAINTENANCE, MOTIVO[MAINTENANCE])
     return {"timeout": Evidencia(TIMEOUT, MOTIVO[TIMEOUT]), "dns": Evidencia(DNS_ERROR, MOTIVO[DNS_ERROR]),
             "tls": Evidencia(TLS_ERROR, MOTIVO[TLS_ERROR]),
             "conexion": Evidencia(CONNECTION_ERROR, MOTIVO[CONNECTION_ERROR])}.get(

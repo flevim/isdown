@@ -405,9 +405,9 @@ def test_pagina_anti_robots_no_es_caida(monkeypatch, cuerpo, esperado):
 # ------------------------------------------------------------------ sondas vetadas por servicio
 def test_la_red_de_casa_no_mide_ni_acepta_resultados_de_un_servicio_vetado(client, monkeypatch):
     from pulso.config import get_settings
-    monkeypatch.setattr(get_settings(), "probe_exclude", {"santiago-hogar": ["servicio-vetado"]})
+    monkeypatch.setattr(get_settings(), "probe_exclude", {"santiago-hogar": ["fiscalia"]})
     with session_scope() as s:
-        tc = s.query(Service).filter_by(slug="tribunal-constitucional").one().id
+        tc = s.query(Service).filter_by(slug="fiscalia").one().id
         otro = s.query(Service).filter_by(slug="bancoestado").one().id
     h = sig("santiago-hogar")
     ids = {x["id"] for x in client.get("/api/interno/objetivos", headers=h).json()}
@@ -423,9 +423,66 @@ def test_la_red_de_casa_no_mide_ni_acepta_resultados_de_un_servicio_vetado(clien
 def test_estado_ignora_a_la_sonda_vetada(client, monkeypatch):
     from pulso.config import get_settings
     from pulso import sondas
-    monkeypatch.setattr(get_settings(), "probe_exclude", {"santiago-hogar": ["servicio-vetado"]})
-    assert not sondas.mide("santiago-hogar", "servicio-vetado") and sondas.mide("santiago", "servicio-vetado")
+    monkeypatch.setattr(get_settings(), "probe_exclude", {"santiago-hogar": ["fiscalia"]})
+    assert not sondas.mide("santiago-hogar", "fiscalia") and sondas.mide("santiago", "fiscalia")
     with session_scope() as s:
-        tc = s.query(Service).filter_by(slug="tribunal-constitucional").one().id
+        tc = s.query(Service).filter_by(slug="fiscalia").one().id
         alcance = sondas.alcance_ids(s)
     assert tc not in alcance["santiago-hogar"] and len(alcance["santiago-hogar"]) > 100
+
+
+def test_redireccion_solo_para_head_no_da_por_caido_al_sitio(monkeypatch):
+    """Getnet manda los HEAD a una página «fuera de línea» (503) pero atiende bien los GET: manda el GET."""
+    import contextlib
+
+    import httpx
+    from pulso import checker
+
+    class Site:
+        def __init__(self, **kw): pass
+        def __enter__(self): return self
+        def __exit__(self, *a): return False
+        def request(self, method, url, **kw):
+            if url.endswith("/fueradelinea/"):
+                return httpx.Response(503)
+            return httpx.Response(302, headers={"location": "https://www.getnet.cl/fueradelinea/"})
+        @contextlib.contextmanager
+        def stream(self, method, url, **kw):
+            yield httpx.Response(503 if url.endswith("/fueradelinea/") else 200, content=b"<html>ok</html>")
+
+    monkeypatch.setattr(checker, "resolve_public", lambda host: ["93.184.216.34"])
+    monkeypatch.setattr(checker.httpx, "Client", Site)
+    r = checker.check_url("https://www.getnet.cl/")
+    assert r.kind == "ok" and r.status_code == 200
+
+
+def test_servidor_que_corta_el_head_pero_atiende_el_get_no_esta_caido(monkeypatch):
+    """Oficina Judicial Virtual: ante un HEAD cierra la conexión sin responder; el GET devuelve 200."""
+    import contextlib
+
+    import httpx
+    from pulso import checker
+
+    class Site:
+        def __init__(self, **kw): pass
+        def __enter__(self): return self
+        def __exit__(self, *a): return False
+        def request(self, method, url, **kw):
+            raise httpx.RemoteProtocolError("Server disconnected without sending a response.")
+        @contextlib.contextmanager
+        def stream(self, method, url, **kw):
+            yield httpx.Response(200, content=b"<html>ok</html>")
+
+    monkeypatch.setattr(checker, "resolve_public", lambda host: ["93.184.216.34"])
+    monkeypatch.setattr(checker.httpx, "Client", Site)
+    r = checker.check_url("https://oficinajudicialvirtual.pjud.cl/")
+    assert r.kind == "ok" and r.status_code == 200
+
+    class Caido(Site):
+        @contextlib.contextmanager
+        def stream(self, method, url, **kw):
+            raise httpx.RemoteProtocolError("Server disconnected without sending a response.")
+            yield
+
+    monkeypatch.setattr(checker.httpx, "Client", Caido)
+    assert checker.check_url("https://oficinajudicialvirtual.pjud.cl/").kind == "otro"  # si el GET también falla, sigue siendo falla

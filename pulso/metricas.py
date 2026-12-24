@@ -48,8 +48,11 @@ def calcular(s: Session, now: datetime | None = None, horas: int = 24) -> dict:
                             "p95": xs[int(0.95 * (len(xs) - 1))] if xs else None}
     # Cobertura efectiva: servicios verificados por al menos 2 redes independientes que de verdad pudieron medirlos.
     niveles: dict[str, int] = defaultdict(int)
+    sin_alcance: dict[str, int] = defaultdict(int)  # pares (servicio, red) sin alcance, por red
     for st in s.scalars(select(ServiceState).where(ServiceState.service_id.in_(list(slugs)))):
         niveles[evidencia.resumen(st.regions or {}, sondas.red)["nivel"]] += 1
+        for reg in {sondas.red(r) for r, info in (st.regions or {}).items() if info.get("estado") == "sin_alcance"}:
+            sin_alcance[reg] += 1
     n = len(slugs) or 1
     breakers = defaultdict(int)
     for row in s.scalars(select(ProbeBreaker)):
@@ -60,6 +63,7 @@ def calcular(s: Session, now: datetime | None = None, horas: int = 24) -> dict:
         "cobertura_efectiva": {"servicios": len(slugs), "niveles": dict(niveles),
                                "con_2_o_mas_redes": niveles["confirmado"] + niveles["incidente"],
                                "porcentaje": round(100 * (niveles["confirmado"] + niveles["incidente"]) / n, 1)},
+        "redes_sin_alcance": {"pares_servicio_red": sum(sin_alcance.values()), "por_red": dict(sorted(sin_alcance.items()))},
         "failover": {"activaciones_totales": int(s.scalar(select(func.coalesce(func.sum(ProbeBreaker.failovers), 0))) or 0)},
         "circuit_breakers": {"CLOSED": breakers["CLOSED"], "OPEN": breakers["OPEN"], "HALF_OPEN": breakers["HALF_OPEN"],
                              "aperturas_totales": int(s.scalar(select(func.coalesce(func.sum(ProbeBreaker.opened_count), 0))) or 0)},

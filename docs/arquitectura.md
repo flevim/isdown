@@ -12,7 +12,9 @@
 
 | Pieza | Archivo | Qué hace |
 |---|---|---|
-| Sonda | `pulso/checker.py` | Cada minuto hace HEAD (o GET de 32 KB) a la página de inicio de cada servicio. Clasifica el resultado (ok, bloqueado, DNS, tiempo agotado, conexión, TLS, 5xx), mide la latencia y detecta el CDN por cabeceras. Protección SSRF: solo IP públicas, se conecta a la IP ya validada y revisa cada redirección. |
+| Sonda | `pulso/checker.py` | Cada minuto hace HEAD (o GET de 32 KB) a la página de inicio de cada servicio. Clasifica el resultado (ok, bloqueado, DNS, tiempo agotado, conexión, TLS, 5xx, contenido inesperado, mantenimiento), mide la latencia y detecta el CDN por cabeceras. Protección SSRF: solo IP públicas, se conecta a la IP ya validada y revisa cada redirección. |
+| Navegador opcional | `pulso/navegador.py` | Para `render = "browser"`: Chromium con User-Agent honesto, sin stealth, sin resolver retos y con bloqueo de IP no públicas. Si no está instalado, se mide por HTTP y se anota. |
+| RUM | `pulso/rum.py`, `pulso/web/rum.py` | Muestra anónima de la experiencia real (TTFB, LCP, INP, CLS, errores), sin cookies ni IP, con muestreo; agregado por ruta en `/api/rum/resumen`. |
 | Web | `pulso/web/app.py` | Páginas HTML renderizadas en el servidor (buenas para buscadores), API pública, reportes anónimos y API interna firmada para las sondas. |
 | Programador | `pulso/scheduler.py` | Estado cada 30 s, páginas oficiales cada 2 min, agregados de 5 min, dependencias cada 6 h, limpieza cada hora. |
 | Motor de estado | `pulso/status.py` | Reglas de consenso, incidentes y causa común por proveedor. |
@@ -24,7 +26,7 @@
 | Estado | Cuándo |
 |---|---|
 | **Caído** | Fallan ≥ 2 ubicaciones y al menos la mitad de las activas; o la página oficial declara una falla mayor o crítica. |
-| **Con problemas** | Hay fallas repetidas desde dos redes, una sola red falla y aún faltan respuestas de dos redes, hay un pico de reportes (≥ 5 en 15 min y ≥ 4 veces lo normal) o existe una señal externa. Si una sola red falla y otras miden, el detalle registra el indicio. La apertura de un incidente requiere corroboración. |
+| **Con problemas** | Hay fallas repetidas desde dos redes, una sola red falla (se muestra como parcial de inmediato, con su alcance), hay un pico de reportes (≥ 5 en 15 min y ≥ 4 veces lo normal), existe una señal externa o la página responde con contenido inesperado. La apertura de un incidente global requiere corroboración. |
 | **Lento** | Responde, pero con más de 3 veces su latencia mediana de 24 h (y más de 3 s). |
 | **Mantenimiento** | La empresa lo informa. |
 | **Sin datos** | Sin mediciones; o el sitio nunca respondió bien a las sondas en 48 h; o falla ≥ 95 % del tiempo en 6 h (bloqueo permanente a robots). |

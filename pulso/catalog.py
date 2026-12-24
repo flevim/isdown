@@ -56,9 +56,37 @@ def validate(item: dict, where: str = "") -> dict:
     provider = (item.get("proveedor") or "").strip() or None
     if provider and not SLUG_RE.match(provider):
         raise CatalogError(f"{slug}: clave de proveedor inválida")
+    contenido = _validar_contenido(item.get("contenido"), slug)
+    render = (item.get("render") or "http").strip().lower()
+    if render not in ("http", "browser", "auto"):
+        raise CatalogError(f"{slug}: render debe ser 'http', 'browser' o 'auto'")
     return {"slug": slug, "name": name, "category": category, "country": country, "url": url, "statuspage": sp,
             "provider_key": provider, "is_provider": category == "Infraestructura", "aliases": aliases,
-            "asns": asns or None}
+            "asns": asns or None, "contenido": contenido, "render": render}
+
+
+def _validar_contenido(valor, slug: str) -> dict | None:
+    """Contenido esperado de la página final. Todo es opcional; una lista vacía no se guarda."""
+    if valor is None:
+        return None
+    if not isinstance(valor, dict):
+        raise CatalogError(f"{slug}: contenido debe ser una tabla")
+    out: dict = {}
+    for clave, maximo in (("debe_contener", 8), ("no_debe_contener", 8), ("mantenimiento", 6),
+                          ("hosts_finales", 8)):
+        lista = valor.get(clave) or []
+        if not isinstance(lista, list) or not all(isinstance(x, str) and 1 <= len(x.strip()) <= 200 for x in lista):
+            raise CatalogError(f"{slug}: contenido.{clave} debe ser una lista de textos de 1 a 200 caracteres")
+        limpia = [x.strip() for x in lista if x.strip()][:maximo]
+        if limpia:
+            out[clave] = limpia
+    minimo = valor.get("min_bytes")
+    if minimo is not None:
+        if not isinstance(minimo, int) or not 0 <= minimo <= 5_000_000:
+            raise CatalogError(f"{slug}: contenido.min_bytes debe ser un entero entre 0 y 5000000")
+        if minimo:
+            out["min_bytes"] = minimo
+    return out or None
 
 
 def parse(path: str | Path) -> list[dict]:

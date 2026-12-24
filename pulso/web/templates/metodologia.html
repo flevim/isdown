@@ -11,14 +11,17 @@
 <p>Leemos lo que informan las propias empresas (por ejemplo GitHub, Cloudflare, OpenAI, Mercado Pago, AWS, Google Cloud y Azure).</p>
 <h2>3. Reportes de las personas</h2>
 <p>Cualquiera puede avisar que tiene problemas. Son anónimos: no guardamos la dirección IP (solo una huella que cambia cada día para evitar abusos) ni usamos cookies.</p>
-<h2>4. Mapa de dependencias</h2>
+<h2>4. Experiencia real de visitantes (RUM)</h2>
+<p>En nuestro propio sitio medimos, en una muestra aleatoria de visitas, tiempos de carga, errores de JavaScript y recursos que no cargan. Lo envía el navegador al salir de la página, sin cookies, sin dirección IP y sin URL completa. Sirve para contrastar lo que ven las sondas con lo que vive una persona; no reemplaza las mediciones propias.</p>
+<h2>5. Mapa de dependencias</h2>
 <p>Averiguamos qué proveedores usa cada servicio (DNS, red de entrega, alojamiento). Si varios servicios que dependen del mismo proveedor fallan a la vez, lo mostramos como posible causa común.</p>
 <h2>Cobertura de prensa</h2>
 <p>En algunos servicios enlazamos noticias recientes sobre fallas, con el medio y la hora de publicación en Chile. La cobertura sirve para contrastar lo que informa el proveedor y nuestras mediciones. El estado se calcula con las señales descritas arriba.</p>
 <h2>Cómo decidimos el estado</h2>
 <ul>
   <li><strong>Caído</strong>: no responde desde al menos dos ubicaciones (y la mitad de las activas), o la empresa declara una falla mayor.</li>
-  <li><strong>Con problemas</strong>: vemos fallas repetidas en parte de las redes, un aumento fuera de lo normal en los reportes o una señal externa. Si una red falla y solo otra responde, la ficha muestra el problema parcial. Si dos redes responden, el detalle conserva la falla observada por la otra red.</li>
+  <li><strong>Con problemas</strong>: vemos fallas repetidas en parte de las redes, un aumento fuera de lo normal en los reportes o una señal externa. Si una red falla y las otras responden, la ficha muestra la falla parcial desde ya, con su alcance; no se anuncia como caída global hasta que la confirmen dos redes independientes.</li>
+  <li><strong>Contenido inesperado</strong>: la página responde 200 pero no es la esperada (por ejemplo, un error blando o una página de mantenimiento). Se muestra como problema parcial y se confirma con otra red o un navegador antes de anunciar una caída.</li>
   <li>Un sitio que nos redirige en bucle, o que tiene un certificado con la cadena incompleta (algo común en sitios públicos), <strong>responde</strong>: no lo marcamos como caído.</li>
   <li><strong>Lento</strong>: responde, pero mucho más lento que su normal, visto desde al menos 2 ubicaciones.</li>
   <li><strong>Sin datos</strong>: no tenemos mediciones, o el sitio bloquea a las sondas de forma permanente.</li>
@@ -33,10 +36,10 @@
 <p>Algunos sitios rechazan a los programas automáticos (un 403, un reto anti-robots o un límite de consultas). Eso no significa que estén caídos: el sitio respondió. En ese caso no insistimos ni intentamos saltarnos la protección. Comprobamos solo la conexión y el certificado TLS (como máximo una vez cada 5 minutos por sitio) y mostramos «Alcanzable» con la confianza que corresponde. Si el sitio realmente cae, lo vemos como falla de conexión, de DNS o de certificado, por los reportes de las personas o por su página de estado oficial.</p>
 <h2>Para equipos de seguridad: cómo reconocer nuestras sondas</h2>
 <ul>
-  <li>User-Agent: <code>isdownMonitor/1.0 (+https://isdown.duckdns.org/metodologia)</code>.</li>
+  <li>User-Agent: <code>isdownMonitor/1.0 (+{{ PUBLIC_URL }}/monitor)</code>.</li>
   <li>Una petición <code>HEAD</code> (o <code>GET</code> de hasta 32 KB si el sitio no acepta <code>HEAD</code>) a la página de inicio, una vez por minuto desde cada ubicación. Sin cookies, sin JavaScript, sin iniciar sesión. Respetamos <code>Retry-After</code> y reducimos la frecuencia ante restricciones persistentes.</li>
-  <li>Salida de la sonda del centro de datos: <code><IP-del-servidor></code> (Santiago). La sonda de Cloudflare sale por <a href="https://www.cloudflare.com/ips/" rel="noopener">los rangos publicados por Cloudflare</a>. La sonda residencial tiene una IP variable.</li>
-  <li>Si quieres que verifiquemos tu servicio por completo, podemos usar una dirección de salud que nos indiques o las IP que autorices. <a href="/terminos">Escríbenos desde la página de contacto</a>.</li>
+  <li>Salida de la sonda del centro de datos: {% if probe_ips %}{% for ip in probe_ips %}<code>{{ ip }}</code>{% if not loop.last %}, {% endif %}{% endfor %}{% else %}IP publicada en <a href="/monitor">/monitor</a>{% endif %}. La sonda de Cloudflare sale por <a href="https://www.cloudflare.com/ips/" rel="noopener">los rangos publicados por Cloudflare</a>. La sonda residencial tiene una IP variable.</li>
+  <li>Si quieres que verifiquemos tu servicio por completo, podemos usar una dirección de salud que nos indiques o las IP que autorices. <a href="/monitor">Más información para equipos de seguridad</a>.</li>
 </ul>
 <h2>Límites</h2>
 <ul>

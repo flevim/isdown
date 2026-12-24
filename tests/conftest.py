@@ -20,6 +20,8 @@ os.environ["PULSO_ALERT_PROBE_NETWORKS"] = "{}"
 os.environ["PULSO_INCIDENT_ALERT_MINUTES"] = "5"
 os.environ["PULSO_DATABASE_URL"] = os.environ.get("PULSO_TEST_DATABASE_URL", "sqlite:///./.pruebas.db")
 os.environ["PULSO_PUBLIC_URL"] = "http://testserver"
+# Las pruebas de la API v1 siguen activas; producción la apaga por omisión.
+os.environ["PULSO_PUBLIC_API_ENABLED"] = "true"
 
 import pytest  # noqa: E402
 

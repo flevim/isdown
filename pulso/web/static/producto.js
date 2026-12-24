@@ -187,7 +187,8 @@
       var lista = leer();
       pintar();
       if (!lista.length) return;
-      fetch("/api/v1/radar?servicios=" + encodeURIComponent(lista.map(function (p) { return p.slug; }).join(",")))
+      fetch("/api/radar?servicios=" + encodeURIComponent(lista.map(function (p) { return p.slug; }).join(",")),
+            { headers: { "X-Isdown-Internal": "1" } })
         .then(function (r) { if (!r.ok) throw new Error(r.status); return r.json(); })
         .then(function (data) {
           errorEl.hidden = true;
@@ -369,7 +370,7 @@
     window.addEventListener("resize", function () { clearTimeout(espera); espera = setTimeout(actualizar, 150); });
     // Si se llegó desde una ficha (?servicio=slug), trae el nombre real para el título del widget.
     if (params.get("servicio")) {
-      fetch("/api/v1/servicios/" + encodeURIComponent(elegido.slug)).then(function (r) { return r.ok ? r.json() : null; })
+      fetch("/api/servicios/" + encodeURIComponent(elegido.slug)).then(function (r) { return r.ok ? r.json() : null; })
         .then(function (d) { if (d && d.slug === elegido.slug) { elegido.nombre = d.nombre; actualizar(); } })
         .catch(function () {});
     }

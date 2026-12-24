@@ -25,7 +25,7 @@ docker run -d --restart unless-stopped --read-only --cap-drop ALL \
   -e PULSO_CENTRAL_URL=https://su-dominio.example \
   -e PULSO_CHECKER_TOKEN=<el mismo token del servidor> \
   -e PULSO_REPORT_IP_SALT=no-se-usa-en-la-sonda \
-  -e "PULSO_USER_AGENT=PulsoMonitor/1.0 (+https://su-dominio.example/metodologia)" \
+  -e "PULSO_USER_AGENT=isdownMonitor/1.0 (+https://su-dominio.example/monitor)" \
   pulso python -m pulso.checker
 ```
 

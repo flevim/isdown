@@ -10,9 +10,6 @@ deploy/central/.env
 deploy/central/data/
 deploy/central/respaldos/
 deploy/sonda/.env
-.hallmark/render/
-.hallmark/respaldo/
-.hallmark/salt
 deploy/central/respaldos-cifrados/
 *.cms
 *.pem
@@ -21,4 +18,4 @@ deploy/sonda/docker-compose.override.yml
 deploy/sonda/.env.antes-*
 .vista.db
 .vista-demo.log
-.hallmark/log.json
+.hallmark/

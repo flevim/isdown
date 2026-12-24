@@ -138,7 +138,7 @@
       <li>«Sin incidentes confirmados» significa que el sitio responde desde nuestras ubicaciones; no garantiza que todas sus funciones operen.</li>
       <li>El aviso para el checkout muestra lo que informa cada proveedor en su página oficial o lo que miden las sondas de isdown; no reemplaza los mensajes de tu pasarela.</li>
       <li>Parámetros: <code>tema</code>, <code>acento</code> (color en hexadecimal), <code>fondo</code>, <code>marco</code>, <code>esquinas</code>, <code>tamano</code>, <code>letra</code> y <code>sin</code>. Cualquier otro valor se rechaza.</li>
-      <li>¿Prefieres datos? Usa la <a href="/desarrolladores">API pública</a>.</li>
+      {% if PUBLIC_API() %}<li>¿Prefieres datos? Usa la <a href="/desarrolladores">API pública</a>.</li>{% endif %}
     </ul>
   </details>
 </section>

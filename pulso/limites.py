@@ -80,5 +80,6 @@ def cliente(ip: str | None) -> str:
 API = Limitador(por_minuto=60)        # API v1 pública
 EMBED = Limitador(por_minuto=120)     # widgets (cada visitante del sitio externo carga uno)
 EVENTOS = Limitador(por_minuto=30)    # analítica anónima
+RUM = Limitador(por_minuto=120)       # muestras de experiencia real (el navegador ya muestrea)
 VINCULOS = Limitador(por_minuto=5)    # enlaces de Telegram
 CACHE = Cache(ttl=30)                 # respuestas públicas ya calculadas

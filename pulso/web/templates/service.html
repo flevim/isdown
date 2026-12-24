@@ -169,7 +169,7 @@
   <table>
     <thead><tr><th scope="col">Ubicación</th><th scope="col">Detalle</th><th scope="col" class="num">Respuesta</th><th scope="col" class="state">Estado</th></tr></thead>
     <tbody>{% for reg, info in st.regions.items() %}
-      <tr><td><strong>{{ reg|ubicacion }}</strong></td><td>{{ info.detalle }}</td><td class="num">{% if info.latencia_ms %}{{ info.latencia_ms }} ms{% endif %}</td><td class="state">{% if info.estado == 'restringido' %}<span class="st st-desconocido">Restringido</span>{% else %}{{ state_text(info.estado) }}{% endif %}</td></tr>
+      <tr><td><strong>{{ reg|ubicacion }}</strong></td><td>{{ info.detalle }}</td><td class="num">{% if info.latencia_ms %}{{ info.latencia_ms }} ms{% endif %}</td><td class="state">{% if info.estado == 'restringido' %}<span class="st st-desconocido">Restringido</span>{% elif info.estado == 'sin_alcance' %}<span class="st st-desconocido">No alcanza este sitio</span>{% else %}{{ state_text(info.estado) }}{% endif %}</td></tr>
     {% endfor %}</tbody>
   </table>
   </div>

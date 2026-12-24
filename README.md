@@ -1,48 +1,67 @@
 # isdown
 
-Página pública que responde **"¿Está caído X?"** para bancos, apps, gobierno, telecomunicaciones y
-proveedores de internet de Chile, Latinoamérica y el mundo. Además de la respuesta, explica el
-**por qué**: si varios servicios que dependen del mismo proveedor (Cloudflare, AWS…) fallan a la
-vez, lo muestra como posible causa común.
+**¿Está caído X?** Estado en tiempo real de más de 400 servicios de Chile, Latinoamérica y el mundo: bancos, pagos,
+gobierno, telecomunicaciones, apps y proveedores de internet. No solo responde sí o no: dice **desde dónde se
+midió y con qué evidencia**.
 
-El sitio está publicado en [isdown.duckdns.org](https://isdown.duckdns.org). El paquete de Python
-se llama `pulso` y la configuración usa el prefijo `PULSO_`.
+Sitio publicado: [isdown.duckdns.org](https://isdown.duckdns.org) · [English summary](README.en.md)
 
-## Cómo decide el estado
+![Portada de isdown con la red de monitoreo y el resumen de estados](docs/img/portada.png)
 
-Combina cuatro fuentes:
-1. **Sondas propias** en varias ubicaciones, que revisan cada servicio cada minuto.
-2. **Páginas de estado oficiales**: tipo Statuspage (GitHub, Cloudflare, OpenAI, Discord, Zoom,
-   Mercado Pago…), Google Cloud, AWS y Azure.
-3. **Reportes anónimos** de las personas.
-4. **Mapa de dependencias** de cada servicio: DNS, CDN y alojamiento (IP → proveedor vía Team Cymru).
+## Qué lo hace distinto
 
-Reglas conservadoras, porque la página es pública:
-- "Caído" solo con al menos 2 ubicaciones de acuerdo, o si la empresa lo declara.
-- Un "acceso denegado" a robots (403/429) **no** es una caída.
-- Un sitio que nunca respondió bien a las sondas no se anuncia como caído.
+- **Medición activa desde varias redes independientes.** Cada servicio se revisa cada minuto desde un centro de datos
+  en Santiago, una red residencial y la red de Cloudflare. Un servicio solo se declara caído si al menos dos redes
+  coinciden, así una falla de una sola red no se confunde con una caída del sitio.
+- **Evidencia explicable.** Cada estado cuenta qué se comprobó: respuesta HTTP, conexión, certificado, páginas
+  oficiales de estado y reportes de personas. Hay una [taxonomía de 14 códigos de evidencia](docs/evidencias-y-consenso.md).
+- **Un rechazo no es una caída.** Si un sitio protege su contenido y rechaza a las sondas (403, 429, retos
+  anti-robots), se muestra como «Alcanzable» después de comprobar su conexión y su certificado, sin saltarse la
+  protección. Una red que no alcanza un sitio que otras ven bien deja de contar, pero no se oculta.
+- **Causas comunes.** Si varios servicios que dependen del mismo proveedor (Cloudflare, AWS…) fallan a la vez, lo
+  muestra como posible causa compartida.
+- **Pensado para Chile.** Pagos, SII, ClaveÚnica, bancos y organismos públicos, medidos desde Santiago.
 
-Detalle en [docs/arquitectura.md](docs/arquitectura.md).
+## Cómo funciona
 
-## Ejecutar localmente
+```mermaid
+flowchart LR
+    A["Sonda: centro de datos"] --> API
+    B["Sonda: red residencial"] --> API
+    C["Sonda: Cloudflare Workers"] --> API
+    API["API interna firmada (HMAC)"] --> DB[("PostgreSQL")]
+    O["Páginas de estado oficiales"] --> M
+    R["Reportes anónimos"] --> M
+    DB --> M["Motor de estado y consenso"]
+    M --> W["Sitio y API pública"]
+    M --> T["Avisos por Telegram"]
+```
+
+Las sondas piden al servidor central qué medir, miden y envían los resultados firmados. El motor combina esas
+mediciones con las páginas de estado oficiales y los reportes, aplica reglas conservadoras (porque la página es
+pública) y publica un estado por servicio. Detalle en [arquitectura](docs/arquitectura.md) y en
+[evidencias y consenso](docs/evidencias-y-consenso.md).
+
+## Probarlo en local
+
+Requiere Docker. Cree la configuración y complete las claves con valores aleatorios
+(`python -c "import secrets; print(secrets.token_urlsafe(32))"`):
 
 ```bash
 cp .env.example .env
 ```
 
-Complete `POSTGRES_PASSWORD`, `PULSO_CHECKER_TOKEN` y `PULSO_REPORT_IP_SALT` con valores aleatorios
-(`python -c "import secrets; print(secrets.token_urlsafe(32))"`).
+Complete `POSTGRES_PASSWORD`, `PULSO_CHECKER_TOKEN` y `PULSO_REPORT_IP_SALT` en `.env` y levante todo:
 
 ```bash
 docker compose up -d --build
 ```
 
-Sitio: http://localhost:8090 · API pública: http://localhost:8090/api/estado · Documentación de la
-API: http://localhost:8090/api/docs
+Sitio: http://localhost:8090 · API: http://localhost:8090/api/estado · Documentación de la API:
+http://localhost:8090/api/docs
 
-El Compose local levanta dos sondas de prueba (`local-a`, `local-b`). El servidor publicado usa
-`deploy/central` y las sondas remotas usan `deploy/sonda`. La configuración actual está descrita en
-el [traspaso](docs/TRASPASO.md).
+El Compose local levanta dos sondas de prueba (`local-a`, `local-b`). Las guías para operar el proyecto (catálogo,
+panel de administración, simulacro de caída) están en [docs/guia-operacion.md](docs/guia-operacion.md).
 
 ## Pruebas
 
@@ -51,51 +70,27 @@ python -m venv .venv && .venv/Scripts/pip install -r requirements-dev.txt   # Wi
 .venv/Scripts/python -m pytest -q
 ```
 
-## Catálogo y panel de administración
+La suite cubre el motor de estado, las sondas y su protocolo, el catálogo, la web y las alertas. Las sondas de
+Cloudflare tienen sus propias pruebas (`cd probe-cloudflare && npm test`).
 
-407 servicios de Chile, Argentina, México, Perú, Colombia, Brasil y globales, definidos en los
-archivos TOML de [catalog/](catalog/).
+## Estructura del repositorio
 
-Para editar sin tocar archivos, active el panel en `/admin`:
+| Carpeta | Contenido |
+|---|---|
+| `pulso/` | Aplicación: motor de estado, API, web (FastAPI y Jinja2), sondas, avisos |
+| `catalog/` | Catálogo de servicios en archivos TOML |
+| `probe-cloudflare/` | Sonda en TypeScript para Cloudflare Workers |
+| `deploy/` | Configuración de despliegue del servidor central y de las sondas remotas |
+| `docs/` | Documentación técnica; empiece por [docs/README.md](docs/README.md) |
+| `tests/` | Pruebas automáticas |
+| `scripts/` | Utilidades de operación |
 
-```bash
-python -m pulso.cli hash-clave
-```
+Stack: Python 3.12, FastAPI, SQLAlchemy, PostgreSQL, Docker Compose y Caddy; JavaScript y CSS sin frameworks;
+TypeScript para el Worker.
 
-Copie el resultado a `PULSO_ADMIN_PASSWORD_HASH` en `.env`, defina `PULSO_SECRET_KEY` y reinicie
-`web`. Desde el panel se agregan, editan y desactivan servicios. **Lo editado en el panel tiene
-prioridad** sobre los archivos TOML; los servicios nuevos llegan a las sondas en menos de 5 minutos.
+## Documentación, contribuir y seguridad
 
-## Ubicación de los reportes y señales externas
-
-- Reportes por ciudad o región (sin guardar la IP): `python scripts/descargar_geoip.py` y luego
-  `PULSO_GEO_SOURCE=dbip`.
-- Caídas por país u operador (IODA, Cloudflare Radar): desactivadas por sus licencias. Ver
-  [docs/fuentes.md](docs/fuentes.md).
-
-## Publicar y probar las alertas
-
-- [Actualizar el sitio publicado](docs/TRASPASO.md#cómo-publicar-un-cambio).
-- **Simulacro de caída real** (en tu computador, unos 12 a 15 minutos):
-
-```bash
-docker compose --profile simulacro up -d
-```
-
-```bash
-docker compose exec web python -m pulso.simulacro --completo
-```
-
-## Documentación
-
-- [Traspaso y pendientes](docs/TRASPASO.md)
-- [Arquitectura](docs/arquitectura.md)
-- [Guía original de publicación](docs/publicar.md)
-- [Fuentes de datos y licencias](docs/fuentes.md)
-- [Estado: terminado, pendiente y resultados](docs/estado.md)
-
-## Contribuir, seguridad y licencia
-
+- [Índice de la documentación](docs/README.md) · [Traspaso y pendientes](docs/TRASPASO.md)
 - [Cómo contribuir](CONTRIBUTING.md), incluido cómo agregar un servicio al catálogo.
 - [Política de seguridad](SECURITY.md): cómo avisar de una vulnerabilidad.
 - Licencia [MIT](LICENSE).

@@ -212,7 +212,10 @@ def test_escenario_a_solo_vps_falla(redes):
         medir(s, svc, "santiago", ["timeout"] * 3)
         medir(s, svc, "cloudflare", ["ok"] * 3)
         medir(s, svc, "santiago-hogar", ["ok"] * 3)
-        assert estado(s, svc).state == "operativo"
+        # La falla de una red se muestra como parcial desde ya, pero no se confirma como caída global.
+        st = estado(s, svc)
+        assert st.state == "problemas"
+        assert any("El sitio responde desde otra red" in r for r in st.reasons)
 
 
 def test_escenario_b_dos_de_tres_redes(redes):

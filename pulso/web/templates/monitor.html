@@ -1,0 +1,65 @@
+{% extends "base.html" %}
+{% block title %}Sondas de isdown: cómo identificarlas | isdown{% endblock %}
+{% block description %}Información para equipos de seguridad: User-Agent, IPs, frecuencia y contacto de las sondas de isdown.{% endblock %}
+{% block content %}
+<div class="prose">
+<h1>Sondas de isdown</h1>
+<p>isdown mide disponibilidad desde varias redes. Esta página existe para que un equipo de seguridad
+pueda identificar nuestras peticiones, verificar que son legítimas y decidir si quiere permitirlas.</p>
+
+<h2>Cómo se identifican</h2>
+<ul>
+  <li><strong>User-Agent:</strong> <code>isdownMonitor/1.0 (+https://{{ request.url.host }}/monitor)</code>.</li>
+  <li><strong>Método:</strong> <code>HEAD</code>; si el sitio no lo acepta, <code>GET</code> de hasta 32 KB.
+      Si el servicio tiene marcadores de contenido configurados, <code>GET</code> de hasta 64 KB.</li>
+  <li><strong>Frecuencia:</strong> una petición por servicio y minuto desde cada red. Respetamos
+      <code>Retry-After</code> y reducimos la frecuencia ante restricciones persistentes.</li>
+  <li><strong>Sin cookies, sin JavaScript, sin iniciar sesión, sin proxies del entorno.</strong></li>
+  <li><strong>Redirecciones:</strong> máximo 5 saltos, solo a hosts del mismo dominio autorizado.</li>
+</ul>
+
+<h2>Desde dónde medimos</h2>
+<ul>
+  {% if probe_ips %}
+    {% for ip in probe_ips %}<li><code>{{ ip }}</code></li>{% endfor %}
+  {% else %}
+    <li>La lista de IPs públicas se publica en esta página cuando el operador la configura.</li>
+  {% endif %}
+  <li>La sonda de Cloudflare sale por los rangos publicados por Cloudflare; no es una IP fija.</li>
+  <li>La sonda residencial puede tener una IP dinámica; se identifica por el User-Agent y por el
+      origen de la petición.</li>
+</ul>
+
+<h2>Navegador y experiencia real</h2>
+<ul>
+  <li>Para páginas que necesitan JavaScript podemos usar un navegador sintético honesto: mismo
+      User-Agent, sin modo stealth, sin iniciar sesión y sin resolver retos. Si el sitio presenta un
+      reto, lo clasificamos como restricción.</li>
+  <li>En nuestro propio sitio medimos la experiencia real de visitantes con RUM anónimo: ruta,
+      tiempos y errores, sin cookies, sin IP y con muestreo. No se guarda nada que identifique a una
+      persona.</li>
+</ul>
+
+<h2>Qué hacemos si el sitio nos bloquea</h2>
+<p>No intentamos resolver retos, no rotamos IPs y no usamos proxies residenciales. Si el sitio
+responde con un reto o un 403, lo tratamos como una <strong>restricción de la sonda</strong>, no como
+una caída. Comprobamos solo la capa de red (TCP y certificado TLS) y mostramos «Alcanzable» con la
+verificación limitada.</p>
+
+<h2>Si quieres que te midamos por completo</h2>
+<ul>
+  <li>Permite la IP de la sonda con una regla de acceso, o</li>
+  <li>danos una URL de salud con un token, o</li>
+  <li>si usas Cloudflare Pro o superior, una regla <code>Skip</code> solo para la ruta de salud.</li>
+</ul>
+<p>No desactives la protección de todo el sitio por nosotros. La excepción debe ser por ruta, por
+método y con un token. {% if contact_email %}Contacto: <a href="mailto:{{ contact_email }}">{{ contact_email }}</a>.{% endif %}</p>
+
+<h2>Verificación como bot</h2>
+<p>También puedes reconocernos por nuestra página y nuestro User-Agent estable. Estamos disponibles
+para el registro de <em>Verified Bots</em> de Cloudflare (categoría «Monitoring &amp; Operations»),
+que permite a los sitios decidir cómo tratar a un monitor identificado.</p>
+
+<p><a href="/metodologia">Cómo calculamos el estado</a> · <a href="/terminos">Contacto</a></p>
+</div>
+{% endblock %}

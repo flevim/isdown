@@ -28,6 +28,14 @@ MIN_SERVICIOS_SIMULTANEOS = 5
 _cache: dict = {"t": -1e9, "v": None}
 
 
+def _parcial(st: ServiceState) -> bool:
+    """Una falla de una sola red se ve en la ficha, pero no debería disparar la franja global."""
+    if st.state != "problemas":
+        return False
+    estados = [info.get("estado") for info in (st.regions or {}).values()]
+    return "operativo" in estados and any(e in ("caido", "problemas", "mantenimiento") for e in estados)
+
+
 def calcular(s: Session) -> dict | None:
     from .db import utcnow
     from .senales import country_alerts
@@ -38,7 +46,8 @@ def calcular(s: Session) -> dict | None:
         return {"texto": a["texto"], "url": a["url"], "afectados": 0}
     rows = s.execute(select(Service, ServiceState).join(ServiceState, ServiceState.service_id == Service.id)
                      .where(Service.active.is_(True))).all()
-    malos = [(svc, st) for svc, st in rows if RANK.get(st.state, -1) >= RANK["problemas"]]
+    malos = [(svc, st) for svc, st in rows
+             if RANK.get(st.state, -1) >= RANK["problemas"] and not _parcial(st)]
     if not malos:
         return None
     slug_de = {k: slug for k, slug in s.execute(select(Service.provider_key, Service.slug).where(

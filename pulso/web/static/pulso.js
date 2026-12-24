@@ -537,6 +537,72 @@
   }
 })();
 
+// ---------- RUM: una muestra anónima de la experiencia real, muestreada y sin cookies.
+(function () {
+  "use strict";
+  var body = document.body;
+  if (!body || body.getAttribute("data-rum") !== "1") return;
+  if (navigator.doNotTrack === "1" || navigator.globalPrivacyControl) return;
+  var tasa = parseFloat(body.getAttribute("data-rum-muestreo") || "0");
+  if (!(tasa > 0) || Math.random() > tasa) return;
+
+  var errores = 0, recursos = 0, lcp = null, cls = 0, inp = null, enviado = false;
+  window.addEventListener("error", function (e) {
+    if (e && e.target && e.target !== window) recursos++;
+    else errores++;
+  }, true);
+  window.addEventListener("unhandledrejection", function () { errores++; });
+  try {
+    new PerformanceObserver(function (lista) {
+      var e = lista.getEntries();
+      if (e.length) lcp = e[e.length - 1].startTime;
+    }).observe({ type: "largest-contentful-paint", buffered: true });
+  } catch (e) { /* navegador sin LCP */ }
+  try {
+    new PerformanceObserver(function (lista) {
+      lista.getEntries().forEach(function (e) { if (!e.hadRecentInput) cls += e.value; });
+    }).observe({ type: "layout-shift", buffered: true });
+  } catch (e) { /* navegador sin CLS */ }
+  try {
+    new PerformanceObserver(function (lista) {
+      lista.getEntries().forEach(function (e) { inp = Math.max(inp || 0, e.duration); });
+    }).observe({ type: "event", buffered: true, durationThreshold: 40 });
+  } catch (e) { /* navegador sin INP */ }
+
+  function entero(v) { return typeof v === "number" && isFinite(v) ? Math.round(v) : null; }
+  function enviar() {
+    if (enviado) return;
+    enviado = true;
+    var nav = performance.getEntriesByType && performance.getEntriesByType("navigation")[0];
+    var payload = {
+      site: body.getAttribute("data-rum-sitio") || "isdown",
+      route: location.pathname.slice(0, 160) || "/",
+      ttfb_ms: nav ? entero(nav.responseStart) : null,
+      lcp_ms: entero(lcp),
+      inp_ms: entero(inp),
+      cls: Math.round(cls * 10000) / 10000,
+      errores: errores,
+      recursos_fallidos: recursos,
+      dispositivo: matchMedia("(max-width: 640px)").matches ? "movil"
+        : matchMedia("(max-width: 1024px)").matches ? "tablet" : "escritorio",
+      conexion: (navigator.connection && navigator.connection.effectiveType) || ""
+    };
+    var texto = JSON.stringify(payload);
+    if (navigator.sendBeacon) {
+      try { navigator.sendBeacon("/api/rum", new Blob([texto], { type: "application/json" })); return; }
+      catch (e) { /* usar fetch */ }
+    }
+    try {
+      fetch("/api/rum", { method: "POST", body: texto, keepalive: true,
+                          headers: { "Content-Type": "application/json" } }).catch(function () {});
+    } catch (e) { /* sin red */ }
+  }
+  window.addEventListener("pagehide", enviar);
+  document.addEventListener("visibilitychange", function () {
+    if (document.visibilityState === "hidden") enviar();
+  });
+})();
+
 // Tiempos relativos que avanzan solos («hace 3 min» → «hace 4 min»), con la misma regla que el servidor.
 (function () {
   "use strict";

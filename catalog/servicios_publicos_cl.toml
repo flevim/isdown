@@ -6,8 +6,6 @@
 
 servicio = [
   # ---------------------------------------------------------------- justicia y tribunales
-  { slug = "tribunal-constitucional", nombre = "Tribunal Constitucional", categoria = "Justicia", pais = "CL", url = "https://www.tcchile.cl/", alias = ["tc", "tcchile"] },
-  { slug = "tramitacion-tc", nombre = "Tramitación del Tribunal Constitucional", categoria = "Justicia", pais = "CL", url = "https://tramitacion.tcchile.cl/tc", alias = ["tc", "tcchile", "tramitacion tc"] },
   { slug = "fiscalia", nombre = "Fiscalía de Chile (Ministerio Público)", categoria = "Justicia", pais = "CL", url = "https://www.fiscaliadechile.cl/", alias = ["ministerio publico", "denuncia"] },
   { slug = "defensoria-penal", nombre = "Defensoría Penal Pública", categoria = "Justicia", pais = "CL", url = "https://www.dpp.cl/" },
   { slug = "tricel", nombre = "Tribunal Calificador de Elecciones", categoria = "Justicia", pais = "CL", url = "https://www.tricel.cl/" },

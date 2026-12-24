@@ -84,9 +84,7 @@ def _slugs(texto: str, maximo: int) -> list[str]:
     return out
 
 
-@router.get("/api/v1/radar", tags=["API pública v1"], summary="Estado de una lista de servicios (Mi radar)")
-def api_radar(request: Request, servicios: str = "", db: Session = Depends(get_db)):
-    """Estado público de hasta 30 servicios, en el orden pedido. `servicios` = slugs separados por coma."""
+def _radar_respuesta(request: Request, servicios: str, db: Session) -> JSONResponse:
     ok, restantes, reintento = limites.API.permitir(limites.cliente(_ip(request)))
     if not ok:
         analitica.registrar("api_v1_limite", "radar")
@@ -99,6 +97,20 @@ def api_radar(request: Request, servicios: str = "", db: Session = Depends(get_d
         "servicios": [datos[filas[s].id] for s in slugs if s in filas],
         "no_encontrados": [s for s in slugs if s not in filas],
     }), headers={"Cache-Control": "no-store", "X-RateLimit-Remaining": str(restantes)})
+
+
+@router.get("/api/v1/radar", tags=["API pública v1"], summary="Estado de una lista de servicios (Mi radar)")
+def api_radar(request: Request, servicios: str = "", db: Session = Depends(get_db)):
+    """Estado público de hasta 30 servicios, en el orden pedido. `servicios` = slugs separados por coma."""
+    return _radar_respuesta(request, servicios, db)
+
+
+@router.get("/api/radar", include_in_schema=False)
+def api_radar_interno(request: Request, servicios: str = "", db: Session = Depends(get_db)):
+    """Ruta interna de Mi radar. No forma parte de la API pública v1."""
+    if request.headers.get("x-isdown-internal") != "1":
+        return _error(403, "origen", "Origen no permitido.")
+    return _radar_respuesta(request, servicios, db)
 
 
 # ------------------------------------------------------------------ analítica anónima

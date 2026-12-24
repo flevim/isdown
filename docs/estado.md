@@ -1,5 +1,40 @@
 # Estado del proyecto (18-11-2026, actualizado)
 
+## Despliegue de clasificación, autodiagnóstico y RUM (10-12-2026)
+
+- **Central:** desplegado desde el árbol de trabajo; `web`, `scheduler` y `sonda` reconstruidos.
+  Respaldo del código anterior: `/root/pulso-codigo-antes-sre-20261207-1741.tgz`.
+- **Base:** columnas `services.contenido` y `services.render`; tabla `rum_samples`.
+- **Sondas Python:** `santiago` (VPS) y `santiago-hogar` (PC) reconstruidas; ambas envían
+  `autodiagnostico: ok`.
+- **Workers:** los 10 (`isdown-sonda`, `isdown-sonda-1` a `isdown-sonda-9`) desplegados con
+  `wrangler@4.173.0`, fragmentos 0–9, Workers Paid (1000/50/6) y secreto existente.
+- **Verificado:** `/api/salud` 200; `/api/salud/detalle` con `listo=true` y tres redes votando;
+  `/monitor` 200; `/api/rum/resumen` 200.
+- **Rollback:** Worker anterior por `wrangler deploy` y código del servidor desde el respaldo.
+  La columna y la tabla nuevas son opcionales y no rompen versiones anteriores.
+
+## API para desarrolladores apagada en producción (10-12-2026)
+
+- `PULSO_PUBLIC_API_ENABLED=false` por omisión.
+- En producción responden **404**: `/api/v1/*`, `/desarrolladores`, `/api/docs` y `/api/openapi.json`.
+- No hay enlaces en la navegación, el pie, los widgets ni el sitemap.
+- Mi radar usa la ruta interna `/api/radar` (cabecera `X-Isdown-Internal`), y los widgets usan
+  `/api/servicios/{slug}`. Esas rutas no son la API pública.
+- Para reactivar la API: `PULSO_PUBLIC_API_ENABLED=true` y reiniciar `web`.
+
+## Modo navegador `auto` y Tribunal Constitucional (10-12-2026)
+
+- Se agregó `render = "auto"`: HTTP primero y navegador solo si la sonda quedó bloqueada.
+- `tribunal-constitucional` quedó con `render = "auto"` y `hosts_finales` para
+  `www1.tribunalconstitucional.cl`.
+- Prueba desde la red residencial con Edge: el navegador siguió el `<meta refresh>` y cargó
+  `www1.tribunalconstitucional.cl` (HTTP 200, «inicio - Tribunal Constitucional de Chile», 5,8 s).
+- El Worker de Cloudflare sigue viendo un 200 restringido. Un navegador no corre dentro del Worker;
+  para medir desde esa red haría falta un navegador en otra ventaja o Browser Rendering.
+- Instalación opcional: `requirements-navegador.txt` + `playwright install chromium` (o
+  `PULSO_NAVEGADOR_CANAL=msedge` en Windows). El contenedor de sonda necesita ~1 GB para Chromium.
+
 ## Sonda de Cloudflare: pasa a consenso (24-11-2026, 17:00 hora de Chile)
 
 - **Decisión del dueño:** `PULSO_PROBE_MODES={"cloudflare":"consenso"}`. El motor vota con tres redes (`cloudflare`, `hogar` y `vultr`) en sus 5 servicios: transbank, mercado-pago, khipu, bancoestado y claveunica.

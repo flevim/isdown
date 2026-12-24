@@ -34,7 +34,8 @@ from ..sources.deps import PROVIDER_ALIASES, provider_name
 from ..status import LABELS, RANK, detalle_medicion, official_fresh
 
 HERE = Path(__file__).parent
-CHECK_KINDS = {"ok", "bloqueado", "http_4xx", "http_5xx", "dns", "timeout", "conexion", "tls", "otro"}
+CHECK_KINDS = {"ok", "bloqueado", "http_4xx", "http_5xx", "dns", "timeout", "conexion", "tls", "contenido",
+               "mantenimiento", "otro"}
 COUNTRY = {"CL": "Chile", "AR": "Argentina", "MX": "México", "PE": "Perú", "CO": "Colombia", "BR": "Brasil",
            "global": "Global"}
 
@@ -57,6 +58,7 @@ from .piloto_pagos import router as piloto_pagos_router  # noqa: E402
 from .sondas_v2 import router as sondas_v2_router  # noqa: E402
 from .widgets import router as widgets_router  # noqa: E402
 from .producto import router as producto_router  # noqa: E402
+from .rum import router as rum_router  # noqa: E402
 from .red import observacion, red_portada  # noqa: E402
 
 app.include_router(admin_router)
@@ -64,6 +66,20 @@ app.include_router(piloto_pagos_router)
 app.include_router(sondas_v2_router)
 app.include_router(widgets_router)  # antes que producto: /embed/radar no debe caer en /embed/{slug}
 app.include_router(producto_router)
+app.include_router(rum_router)
+
+
+@app.middleware("http")
+async def ocultar_api_publica(request: Request, call_next):
+    """La API para desarrolladores es opcional. Apagada, ni rutas ni documentación existen."""
+    if not get_settings().public_api_enabled:
+        ruta = request.url.path
+        if (ruta == "/api/v1" or ruta.startswith("/api/v1/") or ruta.startswith("/desarrolladores")
+                or ruta.startswith("/api/docs") or ruta == "/api/openapi.json"):
+            return PlainTextResponse("No encontrado", status_code=404)
+    return await call_next(request)
+
+
 templates = Jinja2Templates(directory=HERE / "templates")
 OFFICIAL_PAGES = {"gcp": "https://status.cloud.google.com", "aws": "https://health.aws.amazon.com/health/status",
                   "azure": "https://azure.status.microsoft/es-es/status"}
@@ -81,7 +97,9 @@ def official_url(spec: str | None) -> str | None:
 templates.env.globals.update(LABELS=LABELS, COUNTRY=COUNTRY, provider_name=provider_name,
                              alerta_global=alerta.actual, estado_datos=salud.actual, barra_estado=barra.actual, official_url=official_url,
                              duracion_incidente=tiempos.duracion, recuperacion_incidente=tiempos.recuperacion,
-                             PUBLIC_URL=get_settings().public_url.rstrip("/"))
+                             PUBLIC_URL=get_settings().public_url.rstrip("/"),
+                             RUM_ENABLED=get_settings().rum_enabled, RUM_SAMPLE=get_settings().rum_sample_rate,
+                             RUM_SITE="isdown", PUBLIC_API=lambda: get_settings().public_api_enabled)
 templates.env.globals.update(reciente=lambda v: reciente(v), tono_aviso=lambda a: tono_aviso(a))
 
 
@@ -580,6 +598,10 @@ def servicio(request: Request, slug: str, db: Session = Depends(get_db)):
         evid = evidencia.de_medicion(check) if check and region in fresh_probes else None
         if evid and evid.restringida:  # el motivo concreto, no un 403 suelto
             resultado = "Restringido: " + evid.motivo[0].lower() + evid.motivo[1:]
+        sin_alcance = bool(st and (st.regions or {}).get(region, {}).get("estado") == "sin_alcance"
+                            and not (check and check.kind == "ok"))
+        if sin_alcance:  # lo decide el motor con historia de 1 h; no es «sin respuesta» ni «error», es neutro
+            tono, resultado = "desconocido", "No alcanza este sitio"
         mediciones.append({"nombre": ubicacion_publica(region), "ts": aware(check.ts) if check else None,
                            "tono": tono, "resultado": resultado, "evidencia": evid.codigo if evid else "",
                            "detalle": detalle_medicion(check) if region in fresh_probes else "",
@@ -746,7 +768,15 @@ def _corregir_db(db: Session, request: Request, servicio: str, incidente: int | 
 def metodologia(request: Request, db: Session = Depends(get_db)):
     regions = db.scalars(select(Region).order_by(Region.name)).all()
     return templates.TemplateResponse(request, "metodologia.html", {"regions": regions,
-                                      "alert_minutes": get_settings().incident_alert_minutes})
+                                      "alert_minutes": get_settings().incident_alert_minutes,
+                                      "probe_ips": get_settings().probe_public_ips})
+
+
+@app.get("/monitor", response_class=HTMLResponse)
+def monitor(request: Request):
+    cfg = get_settings()
+    return templates.TemplateResponse(request, "monitor.html", {"probe_ips": cfg.probe_public_ips,
+                                                                 "contact_email": cfg.contact_email})
 
 
 @app.get("/terminos", response_class=HTMLResponse)
@@ -763,7 +793,9 @@ def robots() -> str:
 def sitemap(db: Session = Depends(get_db)) -> Response:
     base = get_settings().public_url.rstrip("/")
     urls = [f"{base}/", f"{base}/pagos/chile", f"{base}/servicios", f"{base}/incidentes", f"{base}/metodologia",
-            f"{base}/terminos", f"{base}/widgets", f"{base}/desarrolladores"]
+            f"{base}/monitor", f"{base}/terminos", f"{base}/widgets"]
+    if get_settings().public_api_enabled:
+        urls.append(f"{base}/desarrolladores")
     urls += [f"{base}/s/{svc.slug}" for svc in db.scalars(select(Service).where(Service.active.is_(True)))]
     # Incidentes confirmados de los últimos 90 días: páginas con contenido propio y útil.
     urls += [f"{base}/incidentes/{iid}" for iid in db.scalars(select(Incident.id).where(
@@ -913,7 +945,9 @@ def checker_region(x_pulso_region: str = Header(...), x_pulso_firma: str = Heade
 @app.get("/api/interno/objetivos")
 def objetivos(region: str = Depends(checker_region), db: Session = Depends(get_db)) -> Response:
     activos = list(db.scalars(select(Service).where(Service.active.is_(True))))
-    rows = [{"id": svc.id, "url": svc.url} for svc in failover.objetivos(db, region, activos)]
+    rows = [{"id": svc.id, "url": svc.url, "contenido": svc.contenido, "render": svc.render or "http",
+             "hosts": sondas.hosts_objetivo(svc.url, svc.contenido)}
+            for svc in failover.objetivos(db, region, activos)]
     return JSONResponse(rows, headers={"Cache-Control": "no-store"})
 
 

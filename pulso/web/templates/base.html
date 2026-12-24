@@ -22,7 +22,7 @@
   <script src="/static/pulso.js?v={{ ASSET_V }}" defer></script>
   {% block scripts %}{% endblock %}
 </head>
-<body>
+<body data-rum="{{ '1' if RUM_ENABLED else '0' }}" data-rum-muestreo="{{ RUM_SAMPLE }}" data-rum-sitio="{{ RUM_SITE }}">
   {% from "_state.html" import glifo %}
   <a class="saltar" href="#contenido">Saltar al contenido</a>
   {% set path = request.url.path %}
@@ -55,7 +55,7 @@
         <nav aria-label="Más secciones">
           <a href="/mi-radar" {% if path == '/mi-radar' %}aria-current="page"{% endif %}>Mi radar</a>
           <a href="/metodologia" {% if path == '/metodologia' %}aria-current="page"{% endif %}>Cómo funciona</a>
-          <a href="/desarrolladores" {% if path == '/desarrolladores' %}aria-current="page"{% endif %}>API para desarrolladores</a>
+          {% if PUBLIC_API() %}<a href="/desarrolladores" {% if path == '/desarrolladores' %}aria-current="page"{% endif %}>API para desarrolladores</a>{% endif %}
           <a href="/terminos" {% if path == '/terminos' %}aria-current="page"{% endif %}>Términos y contacto</a>
         </nav>
       </details>
@@ -77,7 +77,8 @@
     <nav aria-label="Pie de página">
       <a href="/servicios">Directorio de servicios</a>
       <a href="/metodologia">Cómo lo medimos</a>
-      <a href="/desarrolladores">API para desarrolladores</a>
+      <a href="/monitor">Para equipos de seguridad</a>
+      {% if PUBLIC_API() %}<a href="/desarrolladores">API para desarrolladores</a>{% endif %}
       <a href="/widgets">Widgets para tu sitio</a>
       <a href="/terminos">Términos y contacto</a>
     </nav>
@@ -93,7 +94,7 @@
         <a href="/widgets">Widgets para tu sitio</a>
         <a href="/mi-radar">Mi radar</a>
         <a href="/metodologia">Cómo funciona</a>
-        <a href="/desarrolladores">API para desarrolladores</a>
+        {% if PUBLIC_API() %}<a href="/desarrolladores">API para desarrolladores</a>{% endif %}
         <a href="/terminos">Términos y contacto</a>
       </nav>
     </details>

@@ -30,7 +30,8 @@ router = APIRouter(prefix="/api/interno/v2")
 MAX_CUERPO = 64 * 1024
 MAX_RESULTADOS = 100
 NONCE_TTL = timedelta(minutes=15)
-KINDS = {"ok", "bloqueado", "http_4xx", "http_5xx", "dns", "timeout", "conexion", "tls", "otro"}
+KINDS = {"ok", "bloqueado", "http_4xx", "http_5xx", "dns", "timeout", "conexion", "tls", "contenido",
+         "mantenimiento", "otro"}
 NO_STORE = {"Cache-Control": "no-store"}
 
 
@@ -61,6 +62,8 @@ class Latido(BaseModel):
     duracion_ms: int = Field(default=0, ge=0, le=900_000)
     error: str = Field(default="", max_length=200)
     colo: str = Field(default="", max_length=8)
+    # Resultado del autodiagnóstico de la sonda (DNS, salida TCP, disco). Si ok=false, no vota.
+    autodiagnostico: dict | None = None
 
 
 def _registrar_nonce(probe: str, nonce: str) -> None:
@@ -116,10 +119,12 @@ def objetivos(fragmento: int = 0, auth: tuple[str, bytes] = Depends(sonda_v2), d
     cfg = get_settings()
     lote = failover.objetivos(db, probe, sondas.lote(db, probe, fragmento))
     return JSONResponse({
-        "lote": [{"id": svc.id, "slug": svc.slug, "url": svc.url, "hosts": sondas.hosts_permitidos(svc.url)}
+        "lote": [{"id": svc.id, "slug": svc.slug, "url": svc.url,
+                  "hosts": sondas.hosts_objetivo(svc.url, svc.contenido), "contenido": svc.contenido,
+                  "render": svc.render or "http"}
                  for svc in lote],
-        "limite_subsolicitudes": sondas.SUBSOLICITUDES_REVISION, "concurrencia": 4,
-        "timeout_ms": int(min(cfg.check_timeout_seconds, 8) * 1000), "plazo_ms": 25_000,
+        "limite_subsolicitudes": sondas.limite_subsolicitudes(probe), "concurrencia": sondas.concurrencia(probe),
+        "timeout_ms": int(min(cfg.check_timeout_seconds, 8) * 1000), "plazo_ms": sondas.plazo_ms(probe),
     }, headers=NO_STORE)
 
 

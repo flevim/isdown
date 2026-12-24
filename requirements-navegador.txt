@@ -1,0 +1,5 @@
+# Dependencia opcional para medir páginas que necesitan JavaScript.
+#   pip install -r requirements-navegador.txt
+#   playwright install chromium
+# No se instala por omisión: el contenedor de la sonda puede seguir midiendo solo HTTP.
+playwright>=1.45,<2

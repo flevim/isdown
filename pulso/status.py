@@ -25,7 +25,7 @@ from collections import defaultdict
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 
-from sqlalchemy import func, select
+from sqlalchemy import case, func, select
 from sqlalchemy.orm import Session
 
 from zoneinfo import ZoneInfo
@@ -34,7 +34,8 @@ from . import breaker, evidencia
 from .checker import FAIL_KINDS
 from .config import get_settings
 from .db import aware, utcnow
-from .models import Aggregate5m, Check, Dependency, Incident, OfficialStatus, PaymentStatus, Region, Report, Service, ServiceState
+from .models import (Aggregate5m, Check, Dependency, Incident, OfficialStatus, PaymentStatus, ProbeState, Region,
+                     Report, Service, ServiceState)
 from . import sondas
 from .sources.deps import PROVIDER_ALIASES, provider_name
 
@@ -42,7 +43,9 @@ RANK = {"desconocido": -1, "operativo": 0, "mantenimiento": 1, "degradado": 2, "
 LABELS = {"operativo": "Funciona", "mantenimiento": "En mantenimiento", "degradado": "Lento",
           "problemas": "Con problemas", "caido": "Caído", "desconocido": "Sin datos"}
 KIND_TEXT = {"dns": "el nombre no resuelve (DNS)", "timeout": "no responde a tiempo", "conexion": "rechaza la conexión",
-             "tls": "error de certificado", "http_5xx": "error del servidor (5xx)", "otro": "error de red"}
+             "tls": "error de certificado", "http_5xx": "error del servidor (5xx)",
+             "contenido": "la página no tiene el contenido esperado", "mantenimiento": "el sitio está en mantenimiento",
+             "otro": "error de red"}
 CHILE = ZoneInfo("America/Santiago")
 OFFICIAL_MAX_AGE = timedelta(minutes=8)
 DETALLE_TIMEOUT = re.compile(r"sin respuesta en ([0-9]{1,3}) s( \(conexión\))?")
@@ -59,6 +62,8 @@ def detalle_medicion(check: Check) -> str:
         if match:
             etapa = " al conectar" if match[2] else ""
             return f"Tiempo de espera agotado{etapa} ({match[1]} s)" + (f" en {target[1]}" if target else "")
+    if check.kind in ("contenido", "mantenimiento"):
+        return detail or KIND_TEXT.get(check.kind, "")
     if check.status_code and 100 <= check.status_code <= 599:
         text = f"HTTP {check.status_code}"
     else:
@@ -90,6 +95,89 @@ def _recent_checks(s: Session, now: datetime, window: timedelta) -> dict[int, di
     for c in rows:
         out[c.service_id][c.region].append(c)
     return out
+
+
+MARGEN_COBERTURA = timedelta(minutes=5)  # tolerancia para decir que una sonda midió «toda» la ventana
+
+
+def _hace_mas_de(minutos: int) -> str:
+    return f"{minutos // 60} h" if minutos % 60 == 0 else f"{minutos} min"
+
+
+def _historia_alcance(s: Session, now: datetime) -> dict[int, dict[str, tuple[datetime, datetime | None, datetime | None]]]:
+    """{servicio: {región: (primera medición, última ok, última no ok)}} dentro de `divergencia_minutos`.
+
+    UNA consulta agregada por ciclo: recorre por el índice de `ts` solo la ventana (≈60 min) y agrupa; no hay
+    consultas por servicio. Vacío si la función está apagada (divergencia_minutos = 0)."""
+    minutos = get_settings().divergencia_minutos
+    if not minutos:
+        return {}
+    out: dict[int, dict[str, tuple[datetime, datetime | None, datetime | None]]] = defaultdict(dict)
+    for sid, reg, primera, ultimo_ok, ultimo_fallo in s.execute(
+            select(Check.service_id, Check.region, func.min(Check.ts), func.max(case((Check.kind == "ok", Check.ts))),
+                   func.max(case((Check.kind != "ok", Check.ts))))
+            .where(Check.ts >= now - timedelta(minutes=minutos), Check.ts <= now)
+            .group_by(Check.service_id, Check.region)):
+        out[sid][reg] = (aware(primera), aware(ultimo_ok) if ultimo_ok else None,
+                         aware(ultimo_fallo) if ultimo_fallo else None)
+    return out
+
+
+MANTENER_OK = timedelta(minutes=10)  # para seguir «sin alcance» basta que las otras redes tengan un ok en este lapso
+
+
+def regiones_sin_alcance(regions_alive: list[str], checks: dict[str, list[Check]], historia: dict | None,
+                         now: datetime | None, networks: dict[str, str] | None, restringidas=(),
+                         previas=frozenset()) -> tuple[set[str], int]:
+    """Redes que fallan de forma sostenida un sitio que al menos 2 OTRAS redes ven bien.
+
+    Una red está sin alcance si (a) todas sus sondas que miden el servicio fallan ahora, no tuvieron ninguna
+    medición ok en la ventana y llevan midiendo en ella (no es falta de datos), y (b) hay ≥ 2 redes distintas
+    que lo ven bien. Con histéresis: ENTRAR exige que esas 2 redes lleven estables (ninguna medición no ok en
+    `divergencia_estable_minutos`); MANTENERSE (la región ya lo estaba en `previas`) exige solo que cada una tenga
+    un ok en los últimos 10 min, así una falla suelta no la devuelve al consenso.
+    `historia[región] = (primera, último ok, último no ok)`. Devuelve (regiones, redes que sí responden)."""
+    cfg = get_settings()
+    minutos = cfg.divergencia_minutos
+    if not historia or not minutos or now is None:
+        return set(), 0
+    net = (lambda r: networks.get(r, r)) if networks else (lambda r: r)
+    ventana = timedelta(minutes=minutos)
+    estable = timedelta(minutes=cfg.divergencia_estable_minutos)
+    por_red: dict[str, list[str]] = defaultdict(list)
+    for r in regions_alive:
+        if checks.get(r) and r not in restringidas:
+            por_red[net(r)].append(r)
+
+    def sin_fallos(r: str) -> bool:
+        h = historia.get(r)
+        return bool(h) and (not estable or h[2] is None or h[2] < now - estable)
+
+    def ok_reciente(r: str) -> bool:
+        h = historia.get(r)
+        return bool(h and h[1] and h[1] >= now - MANTENER_OK)
+
+    responden = {n for n, rs in por_red.items() if any(checks[r][0].kind == "ok" for r in rs)}
+    para_entrar = {n for n in responden if all(sin_fallos(r) for r in por_red[n])}
+    para_mantener = {n for n, rs in por_red.items() if any(ok_reciente(r) for r in rs)}
+
+    def sostenida(r: str) -> bool:
+        h = historia.get(r)
+        if not h or checks[r][0].kind not in FAIL_KINDS:
+            return False
+        return (h[1] is None or h[1] < now - ventana) and h[0] <= now - ventana + MARGEN_COBERTURA
+
+    fuera: set[str] = set()
+    usadas = 0
+    for n, rs in por_red.items():
+        if n in responden or not all(sostenida(r) for r in rs):
+            continue
+        buenas = para_mantener if all(r in previas for r in rs) else para_entrar
+        buenas = buenas - {n}
+        if len(buenas) >= 2:
+            fuera.update(rs)
+            usadas = max(usadas, len(buenas))
+    return fuera, usadas
 
 
 def official_fresh(row: OfficialStatus | None, now: datetime) -> bool:
@@ -180,17 +268,21 @@ def evaluate_service(svc_id: int, regions_alive: list[str], checks: dict[str, li
                      official: OfficialStatus | None, reports: int, report_base: float,
                      latency_base: float | None, fail_rate_6h: float | None, ever_ok: bool = True,
                      top_place: tuple[str, int, int] | None = None, external: list[str] | None = None,
-                     networks: dict[str, str] | None = None, scopes: dict[str, set[int]] | None = None) -> Evaluation:
+                     networks: dict[str, str] | None = None, scopes: dict[str, set[int]] | None = None,
+                     historia: dict | None = None, now: datetime | None = None,
+                     sin_alcance_previas=frozenset(), no_independientes: set[str] | None = None) -> Evaluation:
     cfg = get_settings()
     ev = Evaluation("desconocido", reports_recent=reports)
-    down, slow, up, restringidas = [], [], [], []
+    down, slow, up, restringidas, mantenimiento = [], [], [], [], []
+    no_ind = no_independientes or set()
     # Una sonda con alcance explícito (Cloudflare) no se muestra ni cuenta en servicios que no mide.
     # (una sonda de respaldo solo aparece si realmente midió este servicio hace poco)
     regions_alive = [r for r in regions_alive if not scopes or r not in scopes or svc_id in scopes[r] or checks.get(r)]
     for reg in regions_alive:
         cs = checks.get(reg, [])
         if not cs:
-            ev.regions[reg] = {"estado": "desconocido", "detalle": "sin revisiones recientes"}
+            ev.regions[reg] = {"estado": "desconocido", "detalle": "sin revisiones recientes",
+                               "independiente": reg not in no_ind}
             continue
         nfail = sum(1 for c in cs if c.kind in FAIL_KINDS)
         last = cs[0]
@@ -202,7 +294,13 @@ def evaluate_service(svc_id: int, regions_alive: list[str], checks: dict[str, li
             ev.regions[reg] = {"estado": "restringido", "evidencia": evid.codigo, "detalle": evid.motivo
                                + (f" (HTTP {last.status_code})" if last.status_code else "")
                                + ("; conexión y certificado correctos" if evid.capa_red else ""),
-                               "retry_after": evid.retry_after, "capa_red": bool(evid.capa_red)}
+                               "retry_after": evid.retry_after, "capa_red": bool(evid.capa_red),
+                               "independiente": reg not in no_ind}
+            continue
+        if last.kind == "mantenimiento":
+            mantenimiento.append(reg)
+            ev.regions[reg] = {"estado": "mantenimiento", "independiente": reg not in no_ind,
+                               "detalle": last.detail or "página de mantenimiento"}
             continue
         # La velocidad se mide solo con respuestas normales: un "bloqueado" (filtro a robots, bucle
         # de redirecciones) tarda distinto y no dice nada de cómo le va a una persona.
@@ -214,24 +312,36 @@ def evaluate_service(svc_id: int, regions_alive: list[str], checks: dict[str, li
             if sustained:
                 down.append(reg)
             ev.regions[reg] = {"estado": "caido" if sustained else "problemas",
-                               "detalle": detalle_medicion(last)}
+                               "detalle": detalle_medicion(last), "independiente": reg not in no_ind}
         else:
             med = statistics.median(lats) if lats else None
             is_slow = bool(med and latency_base and med > max(3 * latency_base, 3000))
             (slow if is_slow else up).append(reg)
             ev.regions[reg] = {"estado": "degradado" if is_slow else "operativo",
                                "latencia_ms": int(med) if med else None,
-                               "detalle": last.detail}
+                               "detalle": last.detail, "independiente": reg not in no_ind}
 
     # El consenso cuenta redes, no nombres: dos sondas en la misma red valen una. Una red falla solo si
     # fallan todas sus sondas que midieron el servicio (si una responde, la red responde).
     net = (lambda r: networks.get(r, r)) if networks else (lambda r: r)
-    measured = [r for r in regions_alive if checks.get(r) and r not in restringidas]
+    # Red sin alcance: falla de forma sostenida un sitio que otras 2 redes ven bien (probable restricción por país
+    # o por red). Sale del consenso como las restringidas: ni «caída», ni «Falla desde…», ni recuperación pendiente.
+    independientes = [r for r in regions_alive if r not in no_ind]
+    sin_alcance, n_responden = regiones_sin_alcance(independientes, checks, historia, now, networks, restringidas,
+                                                       sin_alcance_previas)
+    if sin_alcance:
+        down, slow, up = ([r for r in lst if r not in sin_alcance] for lst in (down, slow, up))
+        espera = _hace_mas_de(cfg.divergencia_minutos)
+        for reg in sin_alcance:
+            ev.regions[reg] = {"estado": "sin_alcance", "evidencia": evidencia.de_medicion(checks[reg][0]).codigo,
+                               "detalle": f"No alcanza este sitio desde hace más de {espera}; otras {n_responden} redes sí. "
+                                          f"Última medición: {detalle_medicion(checks[reg][0])}"}
+    measured = [r for r in independientes if checks.get(r) and r not in restringidas and r not in sin_alcance]
     nets_alive = {net(r) for r in measured}
     nets_answering = {net(r) for r in measured if checks[r][0].kind == "ok"}
-    nets_down = {net(r) for r in down} - nets_answering
-    failing_regions = [r for r in down if net(r) in nets_down]
-    nets_slow = {net(r) for r in slow} - {net(r) for r in up}
+    nets_down = {net(r) for r in down if r not in no_ind} - nets_answering
+    failing_regions = [r for r in down if r not in no_ind and net(r) in nets_down]
+    nets_slow = {net(r) for r in slow if r not in no_ind} - {net(r) for r in up if r not in no_ind}
     nets_failed_now = {net(r) for r in measured if checks[r][0].kind in FAIL_KINDS}
     ev.responding_networks = len(nets_answering)
     ev.unresolved_failure = bool(nets_failed_now - nets_answering)
@@ -281,8 +391,12 @@ def evaluate_service(svc_id: int, regions_alive: list[str], checks: dict[str, li
         ev.reasons.append(f"La página de estado oficial informa una falla {'crítica' if ind == 'critical' else 'mayor'}"
                           f"{': ' + official.description if official and official.description else ''}.")
     if down and not nets_down:
-        ev.reasons.append(f"La ubicación {down[0]} tuvo errores, pero otra sonda de su misma red responde. "
-                          "Seguimos observando.")
+        if any(r in no_ind for r in down):
+            ev.reasons.append(f"La sonda de borde {down[0]} no es independiente para este sitio: "
+                              "comparte red con su CDN. No cuenta para confirmar una caída.")
+        else:
+            ev.reasons.append(f"La ubicación {down[0]} tuvo errores, pero otra sonda de su misma red responde. "
+                              "Seguimos observando.")
     elif down:
         if len(nets_down) >= 2 and len(nets_down) * 2 >= n_alive:
             state = "caido"
@@ -317,7 +431,19 @@ def evaluate_service(svc_id: int, regions_alive: list[str], checks: dict[str, li
     if ind == "minor" and official:
         ev.reasons.append("La página oficial informa problemas parciales"
                           + (f": {official.description}" if official.description else "") + ".")
-    if len(nets_down) == 1 and n_alive > 1 and ev.responding_networks < 2 and state in ("operativo", "degradado"):
+    # Página de mantenimiento real (503 o 200 con marcador): no es una caída.
+    if mantenimiento and state in ("operativo", "degradado"):
+        redes_mant = {net(r) for r in mantenimiento}
+        if len(redes_mant) >= n_alive:
+            state = "mantenimiento"
+            ev.reasons.append("El sitio muestra su página de mantenimiento.")
+        else:
+            ev.regional_only = True
+            state = "problemas"
+            ev.reasons.append(f"Mantenimiento desde {', '.join(mantenimiento)}; otras redes responden.")
+    # Una sola red con falla sostenida no es una caída global, pero sí una falla parcial visible:
+    # los visitantes de esa red la sufren. Se muestra en la ficha y no abre incidente global.
+    if len(nets_down) == 1 and n_alive > 1 and state in ("operativo", "degradado"):
         ev.regional_only = True
         state = "problemas"
     if state == "operativo" and not ev.reasons:
@@ -331,6 +457,11 @@ def evaluate_service(svc_id: int, regions_alive: list[str], checks: dict[str, li
     if restringidas and state in ("operativo", "degradado"):
         ev.reasons.append(f"{len({net(r) for r in restringidas})} {'red no pudo' if len({net(r) for r in restringidas}) == 1 else 'redes no pudieron'} "
                           "medirlo porque el sitio rechaza a la sonda; eso no cuenta como evidencia.")
+    if sin_alcance:
+        redes = sorted({net(r) for r in sin_alcance})
+        ev.reasons.append(f"{' y '.join(redes)} {'no alcanza' if len(redes) == 1 else 'no alcanzan'} este sitio desde hace "
+                          f"más de {_hace_mas_de(cfg.divergencia_minutos)}, pero otras {n_responden} redes sí "
+                          "(probable restricción por país o por red).")
     ev.state = state
     return ev
 
@@ -467,12 +598,17 @@ def run(s: Session, now: datetime | None = None) -> dict:
     services = {svc.id: svc for svc in s.scalars(select(Service).where(Service.active.is_(True)))}
     alive = active_regions(s, now)
     checks = _recent_checks(s, now, max(timedelta(minutes=8), alert_delay + 2 * sample_gap))
-    # Solo votan las sondas en modo "consenso" que no estén sospechosas en este ciclo.
+    # Solo votan las sondas en modo "consenso", sin autodiagnóstico fallido y que no estén sospechosas.
     regions = [r for r in alive if sondas.vota(r)]
+    probes = {row.name: row for row in s.scalars(select(ProbeState))}
+    diag = {r: (row.heartbeat or {}).get("autodiagnostico") for r, row in probes.items()}
+    regions = [r for r in regions if (diag.get(r) or {}).get("ok") is not False]
     suspects = sondas_sospechosas(checks, regions, now, sample_gap)
     regions = [r for r in regions if r not in suspects]
     networks = {r: sondas.red(r) for r in alive}
+    net = (lambda r: networks.get(r, r))
     scopes = sondas.alcance_ids(s)
+    cdns = {d.service_id: d.provider_key for d in s.scalars(select(Dependency).where(Dependency.kind == "cdn"))}
     lat_base, fail6 = _baselines(s, now)
     reports, rep_base = _report_counts(s, now)
     officials = {o.service_id: o for o in s.scalars(select(OfficialStatus))
@@ -480,6 +616,10 @@ def run(s: Session, now: datetime | None = None) -> dict:
                  and official_fresh(o, now)}
     payments = {row.service_id: row for row in s.scalars(select(PaymentStatus))}
     ever_ok = _ever_ok(s, now)
+    historia = _historia_alcance(s, now)  # una sola consulta agregada por ciclo
+    # Histéresis: regiones que el ciclo anterior (reciente) ya dejó «sin alcance».
+    previas = {st.service_id: {r for r, info in (st.regions or {}).items() if info.get("estado") == "sin_alcance"}
+               for st in s.scalars(select(ServiceState)) if st.updated_at and now - aware(st.updated_at) <= MANTENER_OK}
     places = _report_top_place(s, now)
     from .senales import texts_by_service  # evita import circular
 
@@ -496,10 +636,14 @@ def run(s: Session, now: datetime | None = None) -> dict:
         for (psid, preg), ultima in ultimas_en_pausa.items():
             if psid == sid and preg in regions and not recent.get(preg):
                 recent[preg] = [ultima]
+        cdn = cdns.get(sid)
+        no_ind = {r for r in regions if not sondas.independiente(r, cdn)}
         evals[sid] = evaluate_service(sid, regions, recent, officials.get(sid), reports.get(sid, 0),
                                       rep_base.get(sid, 0.0), lat_base.get(sid), fail6.get(sid),
                                       ever_ok=sid in ever_ok, top_place=places.get(sid), external=external.get(sid),
-                                      networks=networks, scopes=scopes)
+                                      networks=networks, scopes=scopes, historia=historia.get(sid), now=now,
+                                      sin_alcance_previas=previas.get(sid) or frozenset(),
+                                      no_independientes=no_ind)
     for sid, ev in evals.items():  # una sonda en pausa por restricciones no es una sonda caída
         for reg, info in ev.regions.items():
             row = pausados.get((sid, reg))
@@ -531,11 +675,23 @@ def run(s: Session, now: datetime | None = None) -> dict:
         inc = open_incidents.get((sid, None))
         official_recovery = bool(inc and inc.alert_source == "oficial")
         required_networks = 2 if inc and inc.peak_state == "caido" else 1
+        no_ind_sid = {r for r in regions if not sondas.independiente(r, cdns.get(sid))}
+        recovery_nets = {
+            net(reg) for reg, samples in recent.items()
+            if reg in regions and reg not in no_ind_sid and len(samples) >= 3
+            and all(c.kind == "ok" for c in samples[:3])
+        }
+        recovery_ok = len(recovery_nets) >= required_networks
         if (required_networks == 2 and not official_recovery
                 and ev.state in ("operativo", "degradado", "mantenimiento")
                 and (ev.responding_networks < required_networks or ev.unresolved_failure)):
-            ev.state = "problemas"
-            ev.reasons.append("La recuperación sigue pendiente de verificación desde dos redes.")
+            # La ficha refleja lo medido ahora; el incidente sigue abierto hasta tener 2 redes.
+            # No convertimos un sitio que ya responde en «Con problemas» solo por la espera.
+            ev.reasons.append("Recuperación en observación: falta confirmarla desde dos redes "
+                              "independientes antes de cerrar el incidente.")
+        if inc and not official_recovery and RANK[ev.state] < RANK["problemas"] and not recovery_ok:
+            ev.reasons.append("Recuperación en observación: hacen falta 3 mediciones correctas "
+                              "desde las redes requeridas.")
         cause = cause_of.get(sid)
         if cause:
             ev.reasons.append(f"Posible causa: {provider_name(cause)}, del que dependen otros servicios que también fallan.")
@@ -552,7 +708,7 @@ def run(s: Session, now: datetime | None = None) -> dict:
             healthy = not bad and bool(off and off.indicator in ("none", "minor", "maintenance"))
         else:
             healthy = (ev.state in ("operativo", "degradado", "mantenimiento") and not ev.unresolved_failure
-                       and ev.responding_networks >= required_networks)
+                       and ev.responding_networks >= required_networks and recovery_ok)
         previous_healthy = st.healthy_since if previous_evaluation and now - previous_evaluation <= sample_gap else None
         st.healthy_since = (previous_healthy or now) if healthy else None
 
@@ -621,4 +777,5 @@ def run(s: Session, now: datetime | None = None) -> dict:
     return {"regiones": regions, "estados": dict(counts), "incidentes_abiertos": opened, "incidentes_cerrados": closed,
             "causas": {k: len(v) for k, v in causes.items()}, "sospechosas": suspects,
             "observacion": sorted(r for r in alive if not sondas.vota(r)),
+            "autodiagnostico": {r: v for r, v in diag.items() if v is not None},
             "redes": sorted({networks[r] for r in regions})}

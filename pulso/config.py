@@ -23,7 +23,7 @@ class Settings(BaseSettings):
     check_interval_seconds: int = 60
     check_timeout_seconds: float = 10.0
     check_concurrency: int = 32
-    user_agent: str = "isdownMonitor/1.0 (+https://isdown.duckdns.org/metodologia)"
+    user_agent: str = "isdownMonitor/1.0 (+https://isdown.duckdns.org/monitor)"
     # Protocolo v2 desde la sonda Python: con secreto propio usa /api/interno/v2 (firma con hora,
     # nonce y hash del cuerpo). Vacío = protocolo antiguo (compatibilidad durante la migración).
     probe_secret: str = ""
@@ -40,6 +40,30 @@ class Settings(BaseSettings):
     # Red de cada sonda ({"santiago":"vultr","santiago-hogar":"hogar","cloudflare":"cloudflare"}).
     # El consenso cuenta redes distintas, no nombres: dos sondas en la misma red valen una.
     alert_probe_networks: dict[str, str] = Field(default_factory=dict)
+    # Identidad de red de cada sonda (opcional): {"cloudflare": {"asn": 13335, "tipo": "edge-worker"}}.
+    # Sirve para no contar como independiente una sonda de borde que comparte red con el sitio.
+    probe_identidad: dict[str, dict] = Field(default_factory=dict)
+    # Sondas/nombres de red que son borde de Cloudflare. Para un sitio con CDN cloudflare, no votan
+    # en «Caído» ni en la recuperación (comparten destino de falla).
+    probe_edge: list[str] = Field(default_factory=lambda: ["cloudflare"])
+    # IPs públicas de las sondas, para la página /monitor (informativa; no autentica nada).
+    probe_public_ips: list[str] = Field(default_factory=list)
+    # Autodiagnóstico de la sonda Python: si falla, la sonda no vota hasta recuperarse.
+    probe_self_check: bool = True
+    probe_self_check_host: str = "example.com"
+    probe_self_check_ip: str = "1.1.1.1"
+    probe_self_check_port: int = 443
+    probe_self_check_timeout: float = 3.0
+    # Navegador opcional: canal de Chromium ("" = Chromium instalado por Playwright; "msedge" usa Edge).
+    navegador_canal: str = ""
+    navegador_timeout: float = Field(default=15.0, ge=5.0, le=60.0)
+    navegador_espera_ms: int = Field(default=3000, ge=0, le=15000)
+    # Una red «sin alcance» no tiene ninguna medición ok en esta ventana mientras otras 2 redes sí ven el
+    # sitio (docs/evidencias-y-consenso.md). 0 lo apaga. Necesita que `raw_checks_hours` la cubra.
+    divergencia_minutos: int = Field(default=60, ge=0, le=720)
+    # Histéresis: para ENTRAR a «sin alcance» las otras 2 redes no deben tener ninguna medición no ok en este lapso
+    # (0 lo desactiva). Para mantenerse basta un ok de cada una en los últimos 10 min.
+    divergencia_estable_minutos: int = Field(default=15, ge=0, le=120)
 
     # Sondas con el protocolo v2 (docs/fase1-confiabilidad.md). Cada una tiene su propio secreto.
     probe_secrets: dict[str, str] = Field(default_factory=dict)        # {"cloudflare": "<secreto>"}
@@ -65,6 +89,16 @@ class Settings(BaseSettings):
     report_ip_salt: str = ""  # se combina con la fecha: el hash de IP cambia cada día
     report_per_service_minutes: int = 10
     report_per_ip_hour: int = 10
+
+    # API para desarrolladores: /api/v1/*, /desarrolladores y OpenAPI. Apagada por omisión.
+    public_api_enabled: bool = False
+
+    # RUM: experiencia real de visitantes. Muestreo en el navegador; no se guarda IP ni cookies.
+    rum_enabled: bool = True
+    rum_sample_rate: float = Field(default=0.05, ge=0.0, le=1.0)
+    rum_sites: list[str] = Field(default_factory=lambda: ["isdown"])
+    rum_days: int = Field(default=30, ge=1, le=365)
+    rum_origins: list[str] = Field(default_factory=list)  # orígenes permitidos para sitios externos
 
     # Panel de administración. Genere el hash con:  python -m pulso.cli hash-clave
     admin_password_hash: str = ""  # vacío = panel desactivado

@@ -24,7 +24,9 @@
         {% endif %}
       </div>
       <div class="registro__estado">
-        {{ state_text(i.peak_state) }}
+        {% if not i.ended_at and recuperacion_incidente(i) %}
+        <span class="st st-problemas">Recuperando</span>
+        {% else %}{{ state_text(i.peak_state) }}{% endif %}
         <p class="meta">{% if i.ended_at %}<span class="visually-hidden">Duración observada: </span>{{ duracion_incidente(i) }}{% elif recuperacion_incidente(i) %}Verificando recuperación{% else %}Seguimiento en curso{% endif %}</p>
         <a href="/incidentes/{{ i.id }}">Ver y compartir</a>
       </div>

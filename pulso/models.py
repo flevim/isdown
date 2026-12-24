@@ -27,6 +27,12 @@ class Service(Base):
     provider_key: Mapped[str | None] = mapped_column(String(40), nullable=True)  # p. ej. "cloudflare"
     aliases: Mapped[list] = mapped_column(JSON, default=list)
     asns: Mapped[list | None] = mapped_column(JSON, nullable=True)  # redes de acceso de un operador (para señales externas)
+    # Contenido esperado de la página final (debe_contener, no_debe_contener, mantenimiento,
+    # hosts_finales, min_bytes). Vacío = solo se comprueba el código HTTP.
+    contenido: Mapped[dict | None] = mapped_column(JSON, nullable=True)
+    # "http" (por omisión) o "browser" para páginas que necesitan JavaScript. El navegador es
+    # honesto: no resuelve retos, no usa stealth y no inicia sesión.
+    render: Mapped[str] = mapped_column(String(10), default="http")
     active: Mapped[bool] = mapped_column(Boolean, default=True)
     edited_by_admin: Mapped[bool | None] = mapped_column(Boolean, nullable=True)
     state: Mapped["ServiceState | None"] = relationship(uselist=False, back_populates="service")
@@ -48,7 +54,7 @@ class Check(Base):
     service_id: Mapped[int] = mapped_column(ForeignKey("services.id", ondelete="CASCADE"))
     region: Mapped[str] = mapped_column(String(40))
     ts: Mapped[datetime] = mapped_column(TZ, default=utcnow, index=True)
-    kind: Mapped[str] = mapped_column(String(20))  # ok|bloqueado|http_4xx|http_5xx|dns|timeout|conexion|tls|otro
+    kind: Mapped[str] = mapped_column(String(20))  # ok|bloqueado|http_4xx|http_5xx|dns|timeout|conexion|tls|contenido|mantenimiento|otro
     status_code: Mapped[int | None] = mapped_column(Integer, nullable=True)
     latency_ms: Mapped[int | None] = mapped_column(Integer, nullable=True)
     detail: Mapped[str] = mapped_column(String(200), default="")
@@ -310,6 +316,28 @@ class EventoDiario(Base):
     evento: Mapped[str] = mapped_column(String(40), primary_key=True)
     clave: Mapped[str] = mapped_column(String(120), primary_key=True, default="")
     n: Mapped[int] = mapped_column(Integer, default=0)
+
+
+class RumSample(Base):
+    """Una muestra anónima de experiencia real de un visitante (RUM).
+
+    No guarda IP, cookies, user-agent, URL completa ni identificadores. Solo ruta, tiempos y
+    contadores de errores, con muestreo en el navegador. Se conserva `rum_days` y se agrega al leer.
+    """
+    __tablename__ = "rum_samples"
+    __table_args__ = (Index("ix_rum_site_ts", "site", "ts"),)
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    ts: Mapped[datetime] = mapped_column(TZ, default=utcnow, index=True)
+    site: Mapped[str] = mapped_column(String(40), default="isdown")
+    route: Mapped[str] = mapped_column(String(160), default="/")
+    ttfb_ms: Mapped[float | None] = mapped_column(Float, nullable=True)
+    lcp_ms: Mapped[float | None] = mapped_column(Float, nullable=True)
+    inp_ms: Mapped[float | None] = mapped_column(Float, nullable=True)
+    cls: Mapped[float | None] = mapped_column(Float, nullable=True)
+    errores: Mapped[int] = mapped_column(Integer, default=0)
+    recursos_fallidos: Mapped[int] = mapped_column(Integer, default=0)
+    dispositivo: Mapped[str] = mapped_column(String(10), default="otro")
+    conexion: Mapped[str] = mapped_column(String(20), default="")
 
 
 class ProbeBreaker(Base):

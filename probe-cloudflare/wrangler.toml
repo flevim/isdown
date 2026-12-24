@@ -1,6 +1,9 @@
-# Sonda de isdown en Cloudflare Workers Free. Ver docs/fase1-confiabilidad.md.
-# Presupuesto: 1 cron por minuto = 1.440 invocaciones/día (límite Free: 100.000).
-# NO activar Workers Paid ni productos facturables (KV, D1, R2, Logpush, Analytics Engine).
+# Sonda de isdown en Cloudflare Workers. Ver docs/fase1-confiabilidad.md y docs/sonda-cloudflare-completa.md.
+# Presupuesto: 1 cron por minuto = 1.440 invocaciones/día por Worker.
+# El plan Workers Paid está ACTIVO (10.000 subsolicitudes por invocación, 250 crons por cuenta). Siguen SIN
+# usarse, y no deben activarse, los productos facturables: KV, D1, R2, Logpush y Analytics Engine.
+# Sin las variables ISDOWN_LIMITE_PLAN / ISDOWN_MAX_LOTE / ISDOWN_MAX_CONCURRENCIA el Worker se limita a
+# los topes de Workers Free (50 subsolicitudes, 10 servicios, 4 conexiones).
 name = "isdown-sonda"
 main = "src/index.ts"
 compatibility_date = "2025-09-01"
@@ -13,5 +16,10 @@ crons = ["* * * * *"]   # rollback: crons = [] y `npx wrangler deploy`
 ISDOWN_CENTRAL = "https://isdown.duckdns.org"
 ISDOWN_PROBE = "cloudflare"
 ISDOWN_FRAGMENTO = "0"
+# Workers Paid (sonda completa, 41 servicios por Worker). Se pasan al desplegar con --var, o se
+# descomentan aquí:
+# ISDOWN_LIMITE_PLAN = "1000"
+# ISDOWN_MAX_LOTE = "50"
+# ISDOWN_MAX_CONCURRENCIA = "6"
 
 # Secreto (no va aquí): npx wrangler secret put ISDOWN_PROBE_SECRET

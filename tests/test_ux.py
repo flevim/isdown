@@ -79,7 +79,7 @@ def test_ficha_que_volvio(client):
 
 
 def test_ficha_muestra_el_timeout_del_destino_y_el_200_de_otra_red(client):
-    sid = _estado("tribunal-constitucional", "problemas")
+    sid = _estado("fiscalia", "problemas")
     now = utcnow()
     bucket = now.replace(minute=now.minute - now.minute % 5, second=0, microsecond=0) - timedelta(minutes=5)
     with session_scope() as db:
@@ -91,7 +91,7 @@ def test_ficha_muestra_el_timeout_del_destino_y_el_200_de_otra_red(client):
                   detail="sin respuesta en 10 s (conexión) en www1.tribunalconstitucional.cl"),
             Aggregate5m(service_id=sid, region="santiago-hogar", bucket=bucket, checks=3, fails=3),
         ])
-    html = client.get("/s/tribunal-constitucional").text
+    html = client.get("/s/fiscalia").text
     assert "Con problemas" in html
     assert "Tiempo de espera agotado al conectar (10 s) en www1.tribunalconstitucional.cl" in html
     assert "HTTP 200" in html and "2844 ms" in html

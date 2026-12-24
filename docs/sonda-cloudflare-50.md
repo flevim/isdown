@@ -1,3 +1,5 @@
+> **Reemplazado** por [sonda-cloudflare-completa.md](sonda-cloudflare-completa.md) (Workers Paid, todos los servicios activos). Este documento describe la variante gratuita de 50 servicios.
+
 # Cloudflare mide 50 servicios de Chile y globales, cada minuto
 
 Plan **gratis** de Cloudflare. Un Worker puede hacer 50 subsolicitudes por ejecución y la sonda reserva

@@ -200,13 +200,11 @@ def main() -> None:
         from .db import session_scope
 
         with session_scope() as s:
-            slugs = get_settings().probe_scopes.get(a.sonda, [])
             faltan = sondas.slugs_inexistentes(s, a.sonda)
-            n = sondas.tamano_lote(a.sonda)
+            info = sondas.resumen_alcance(s, a.sonda)
             print(json.dumps({"sonda": a.sonda, "modo": sondas.modo(a.sonda), "red": sondas.red(a.sonda),
-                              "servicios": len(slugs), "fragmentos": -(-len(slugs) // n) if slugs else 0,
-                              "inexistentes": faltan}, ensure_ascii=False))
-            if faltan:
+                              **info, "inexistentes": faltan}, ensure_ascii=False))
+            if faltan or "aviso" in info:
                 sys.exit(1)
     elif a.cmd == "telegram-ensayo":
         try:

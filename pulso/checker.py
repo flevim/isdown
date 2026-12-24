@@ -32,7 +32,7 @@ from .config import get_settings
 
 log = logging.getLogger("pulso.sonda")
 
-FAIL_KINDS = {"dns", "timeout", "conexion", "tls", "http_5xx", "otro"}
+FAIL_KINDS = {"dns", "timeout", "conexion", "tls", "http_5xx", "contenido", "otro"}
 MAX_BODY = 32 * 1024
 # Redirección escondida en el HTML (<meta http-equiv="refresh" content="0; url=...">): algunos sitios
 # públicos responden 200 con una página de paso que manda al sitio real (tcchile.cl → www1...).
@@ -171,6 +171,52 @@ def pistas_de_bloqueo(headers) -> str:
     return "; ".join(out)
 
 
+def _texto(body: bytes) -> str:
+    return body.decode("utf-8", "replace")
+
+
+def _host_permitido(host: str, permitidos: list[str]) -> bool:
+    host = (host or "").lower().rstrip(".")
+    for p in permitidos:
+        p = (p or "").lower().strip().rstrip(".")
+        if p and (host == p or host.endswith("." + p)):
+            return True
+    return False
+
+
+def revisar_contenido(res: "Result", body: bytes, contenido: dict | None) -> None:
+    """Comprueba que la página final sea la esperada. No lanza: anota el resultado en `res`.
+
+    Los marcadores distinguen el contenido real de una página de mantenimiento, un error blando o
+    un destino equivocado que igual responde 200. Un fallo aquí es una falla funcional (`contenido`),
+    no una restricción: se confirma con otra red o con el navegador antes de anunciar una caída."""
+    if not contenido:
+        return
+    texto = _texto(body)
+    bajo = texto.lower()
+    for marcador in contenido.get("mantenimiento", []):
+        if marcador.lower() in bajo:
+            res.kind, res.detail = "mantenimiento", "página de mantenimiento"
+            return
+    faltan = [m for m in contenido.get("debe_contener", []) if m.lower() not in bajo]
+    sobran = [m for m in contenido.get("no_debe_contener", []) if m.lower() in bajo]
+    minimo = int(contenido.get("min_bytes") or 0)
+    hosts = contenido.get("hosts_finales", [])
+    problemas = []
+    if faltan:
+        problemas.append("falta " + ", ".join(repr(m) for m in faltan[:3]))
+    if sobran:
+        problemas.append("aparece " + ", ".join(repr(m) for m in sobran[:3]))
+    if minimo and len(body) < minimo:
+        problemas.append(f"cuerpo de {len(body)} bytes")
+    if hosts and not _host_permitido(res.final_host, hosts):
+        problemas.append(f"destino {res.final_host or 'desconocido'}")
+    if problemas:
+        res.kind, res.detail = "contenido", ("contenido inesperado: " + "; ".join(problemas))[:200]
+    else:
+        res.detail = (res.detail + "; contenido:ok")[:200]
+
+
 def _classify_status(code: int) -> str:
     if code < 400:
         return "ok"
@@ -216,8 +262,45 @@ def anotar_capa_red(res: "Result", host: str, ahora=time.monotonic) -> None:
 
 
 def check_url(url: str, timeout: float = 10.0, user_agent: str = "isdownMonitor/1.0", max_redirects: int = 5,
-              simulacro_host: str = "") -> Result:
-    res = _check(url, timeout, user_agent, max_redirects, simulacro_host)
+              simulacro_host: str = "", contenido: dict | None = None,
+              transport: httpx.BaseTransport | None = None, render: str = "http",
+              hosts: list[str] | None = None) -> Result:
+    if render == "browser":
+        from . import navegador
+
+        if navegador.disponible():
+            res = navegador.revisar(url, timeout=max(timeout, get_settings().navegador_timeout),
+                                    user_agent=user_agent, contenido=contenido, hosts=hosts)
+        else:
+            # Sin Playwright no se inventa una medición de navegador: se mide HTTP y se dice.
+            res = _check(url, timeout, user_agent, max_redirects, simulacro_host, usar_head=not bool(contenido),
+                         contenido=contenido, transport=transport)
+            res.detail = (res.detail + "; navegador no disponible, medición HTTP")[:200]
+    else:
+        # Si hay marcadores de contenido, HEAD no alcanza: se necesita el cuerpo final.
+        usar_head = not bool(contenido)
+        res = _check(url, timeout, user_agent, max_redirects, simulacro_host, usar_head=usar_head,
+                     contenido=contenido, transport=transport)
+        if res.kind == "http_5xx" and len(res.hops) > 1:
+            # Algunos sitios responden distinto a HEAD (p. ej. lo mandan a una página «fuera de línea»).
+            # Si la falla vino tras redirigir, se confirma con un GET desde el principio.
+            otra = _check(url, timeout, user_agent, max_redirects, simulacro_host, usar_head=False,
+                          contenido=contenido, transport=transport)
+            if not otra.failed:
+                res = otra
+        # `auto`: el navegador se usa solo cuando el HTTP quedó restringido. Evita gastar
+        # navegador en todo el catálogo y solo intenta donde una persona sí podría entrar.
+        if render == "auto" and res.kind == "bloqueado":
+            from . import navegador
+
+            if navegador.disponible():
+                otra = navegador.revisar(url, timeout=max(timeout, get_settings().navegador_timeout),
+                                         user_agent=user_agent, contenido=contenido, hosts=hosts)
+                if otra.kind != "otro":
+                    res = otra
+                    res.detail = (res.detail + " (modo navegador)")[:200]
+            else:
+                res.detail = (res.detail + "; navegador no disponible")[:200]
     if res.kind == "bloqueado" and res.final_host and urlsplit(url).scheme == "https" and not simulacro_host:
         anotar_capa_red(res, res.final_host)
     # Si falla tras redirigir a otro dominio, se dice cuál (p. ej. tcchile.cl → www1.tribunalconstitucional.cl).
@@ -227,7 +310,9 @@ def check_url(url: str, timeout: float = 10.0, user_agent: str = "isdownMonitor/
     return res
 
 
-def _check(url: str, timeout: float, user_agent: str, max_redirects: int, simulacro_host: str) -> Result:
+def _check(url: str, timeout: float, user_agent: str, max_redirects: int, simulacro_host: str,
+           usar_head: bool = True, contenido: dict | None = None,
+           transport: httpx.BaseTransport | None = None) -> Result:
     res = Result()
     current = url
     t_start = time.perf_counter()
@@ -262,10 +347,18 @@ def _check(url: str, timeout: float, user_agent: str, max_redirects: int, simula
                    "Accept-Language": "es-CL,es;q=0.9,en;q=0.5"}
         ext = {"sni_hostname": host} if parts.scheme == "https" else {}
         def fetch(verify: bool) -> httpx.Response:
-            with httpx.Client(timeout=timeout, follow_redirects=False, trust_env=False, verify=verify) as c:
-                r = c.request("HEAD", target, headers=headers, extensions=ext)
-                via_head = True
-                if r.status_code in (403, 405, 501) or r.status_code >= 500:
+            with httpx.Client(timeout=timeout, follow_redirects=False, trust_env=False, verify=verify,
+                              transport=transport) as c:
+                r, via_head = None, False
+                if usar_head:
+                    try:
+                        r = c.request("HEAD", target, headers=headers, extensions=ext)
+                        via_head = True
+                    except (httpx.RemoteProtocolError, httpx.ReadError, httpx.ReadTimeout):
+                        # Hay servidores que cortan la conexión (o no contestan) ante un HEAD y atienden bien el GET.
+                        # Un fallo de conexión o de TLS NO entra aquí: eso sí es del sitio o de la red.
+                        r = None
+                if r is None or r.status_code in (403, 405, 501) or r.status_code >= 500:
                     via_head = False
                     with c.stream("GET", target, headers=headers, extensions=ext) as g:
                         cuerpo = b""
@@ -275,23 +368,31 @@ def _check(url: str, timeout: float, user_agent: str, max_redirects: int, simula
                                 break
                         r = g
                         r.extensions["cuerpo"] = cuerpo[:MAX_BODY]
-                # ¿Página de paso con meta refresh? Solo HTML chico o sin tamaño, y como mucho una vez por hora.
+                # ¿Página de paso con meta refresh? Se mira en el cuerpo que ya tenemos (GET) o en uno
+                # corto (HEAD de HTML chico). Antes solo se hacía con HEAD, así que un sitio que no
+                # acepta HEAD podía ocultar que el destino estaba caído.
                 ctype = r.headers.get("content-type", "")
                 size = r.headers.get("content-length")
-                if (via_head and 200 <= r.status_code < 300 and "html" in ctype.lower()
-                        and (size is None or (size.isdigit() and int(size) < 16384))
-                        and _sin_meta.get(current, 0) < time.time()):
+                if via_head and 200 <= r.status_code < 300 and "html" in ctype.lower() \
+                        and (size is None or (size.isdigit() and int(size) < 16384)) \
+                        and _sin_meta.get(current, 0) < time.time():
                     body = b""
                     with c.stream("GET", target, headers=headers, extensions=ext) as g:
                         for chunk in g.iter_bytes():
                             body += chunk
                             if len(body) >= META_BYTES:
                                 break
-                    destino = meta_refresh(body)
+                        # El GET es la respuesta que ve un cliente sin HEAD: si difiere (por ejemplo,
+                        # HEAD 200 pero GET 403), manda el GET.
+                        r = g
+                        r.extensions["cuerpo"] = body[:META_BYTES]
+                cuerpo = r.extensions.get("cuerpo", b"")
+                if cuerpo:
+                    destino = meta_refresh(cuerpo)
                     if destino:
                         r.headers["location"] = destino
                         r.extensions["meta_refresh"] = True
-                    else:
+                    elif via_head:
                         _sin_meta[current] = time.time() + SIN_META_TTL
                 return r
 
@@ -324,6 +425,13 @@ def _check(url: str, timeout: float, user_agent: str, max_redirects: int, simula
             return res
         res.hops.append(r.status_code)
         res.cdn = res.cdn or detect_cdn(r.headers)
+        # Un reto antibot puede llegar con 200, 403 o 503. La cabecera es la señal fiable.
+        if str(r.headers.get("cf-mitigated", "")).lower() == "challenge":
+            res.kind = "bloqueado"
+            res.status_code = r.status_code
+            res.latency_ms = int((time.perf_counter() - t_start) * 1000)
+            res.detail = f"HTTP {r.status_code}: reto de Cloudflare (cf-mitigated)"
+            return res
         loc = r.headers.get("location")
         if (r.status_code in (301, 302, 303, 307, 308) or r.extensions.get("meta_refresh")) and loc:
             nxt = urljoin(current, loc)
@@ -336,11 +444,24 @@ def _check(url: str, timeout: float, user_agent: str, max_redirects: int, simula
             continue
         res.status_code = r.status_code
         res.kind = _classify_status(r.status_code)
-        if res.kind in ("http_5xx", "http_4xx") and es_anti_robots(r.extensions.get("cuerpo", b"")):
+        cuerpo = r.extensions.get("cuerpo", b"")
+        if cuerpo and es_anti_robots(cuerpo):
             res.kind = "bloqueado"
             res.latency_ms = int((time.perf_counter() - t_start) * 1000)
             res.detail = f"HTTP {r.status_code}: página anti-robots (el sitio responde, pero frena a las sondas)"
             return res
+        if res.kind == "ok":
+            revisar_contenido(res, cuerpo, contenido)
+            if res.kind in ("contenido", "mantenimiento"):
+                res.latency_ms = int((time.perf_counter() - t_start) * 1000)
+                return res
+        elif res.kind == "http_5xx" and cuerpo and contenido:
+            # 503 + página de mantenimiento configurada: es una ventana, no una caída.
+            for marcador in contenido.get("mantenimiento", []):
+                if marcador.lower() in _texto(cuerpo).lower():
+                    res.kind, res.detail = "mantenimiento", f"HTTP {r.status_code}: página de mantenimiento"
+                    res.latency_ms = int((time.perf_counter() - t_start) * 1000)
+                    return res
         res.latency_ms = int((time.perf_counter() - t_start) * 1000)
         res.detail = f"HTTP {r.status_code}" + (" (certificado con cadena incompleta)" if res.incomplete_chain else "")
         if res.kind == "bloqueado":
@@ -418,32 +539,44 @@ class SondaV2:
             guardados, rechazados = guardados + data["guardados"], rechazados + data["rechazados"]
         return guardados, rechazados
 
-    def latido(self, estado: str, revisados: int, duracion_ms: int, error: str = "") -> None:
+    def latido(self, estado: str, revisados: int, duracion_ms: int, error: str = "",
+               autodiagnostico: dict | None = None) -> None:
         import uuid
 
         try:
             self.post(f"{V2}/latido", {"ejecucion": uuid.uuid4().hex, "estado": estado, "revisados": revisados,
-                                       "subsolicitudes": revisados, "duracion_ms": duracion_ms, "error": error[:200]})
+                                       "subsolicitudes": revisados, "duracion_ms": duracion_ms, "error": error[:200],
+                                       "autodiagnostico": autodiagnostico})
         except httpx.HTTPError:
             pass  # sin central no hay a quién avisar; lo verá por la falta de latido
 
 
 def ciclo_v2(sonda: SondaV2, targets: list[dict], pool, check=None) -> dict:
     """Una vuelta de la sonda v2: mide todos los objetivos y envía resultados y latido."""
+    from . import autodiagnostico
+
     cfg = get_settings()
-    check = check or (lambda url: check_url(url, cfg.check_timeout_seconds, cfg.user_agent,
-                                            simulacro_host=cfg.simulacro_host))
+    if check is None:
+        def medir_objetivo(t):
+            return check_url(t["url"], cfg.check_timeout_seconds, cfg.user_agent,
+                             simulacro_host=cfg.simulacro_host, contenido=t.get("contenido"),
+                             render=t.get("render", "http"), hosts=t.get("hosts"))
+    else:
+        # Compatibilidad con pruebas y sondas antiguas que inyectan una función de URL.
+        def medir_objetivo(t):
+            return check(t["url"])
     t0 = time.monotonic()
+    diag = autodiagnostico.revisar()
 
     def medir(t):
-        x = check(t["url"])
+        x = medir_objetivo(t)
         return t, x, datetime.now(timezone.utc), time.monotonic()
 
     medidos = list(pool.map(medir, targets))
     guardados, rechazados = sonda.enviar(medidos)
     duracion = int((time.monotonic() - t0) * 1000)
     estado = "ok" if not rechazados else "parcial"
-    sonda.latido(estado, len(medidos), duracion, f"{rechazados} rechazados" if rechazados else "")
+    sonda.latido(estado, len(medidos), duracion, f"{rechazados} rechazados" if rechazados else "", diag)
     return {"revisados": len(medidos), "guardados": guardados, "rechazados": rechazados,
             "fallas": sum(1 for _, x, _, _ in medidos if x.failed), "duracion_ms": duracion}
 
@@ -487,7 +620,9 @@ def run_forever() -> None:
                     r.raise_for_status()
                     targets, last_targets = r.json(), t0
                 results = list(pool.map(lambda t: (t, check_url(t["url"], cfg.check_timeout_seconds, cfg.user_agent,
-                                                                simulacro_host=cfg.simulacro_host)),
+                                                                simulacro_host=cfg.simulacro_host,
+                                                                contenido=t.get("contenido"),
+                                                                render=t.get("render", "http"), hosts=t.get("hosts"))),
                                         targets))
                 payload = [{"service_id": t["id"], "kind": x.kind, "status_code": x.status_code,
                             "latency_ms": x.latency_ms, "detail": x.detail, "cdn": x.cdn, "ip": x.ip}

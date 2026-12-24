@@ -1,0 +1,30 @@
+version: 2
+updates:
+  - package-ecosystem: pip
+    directory: "/"
+    schedule:
+      interval: weekly
+    groups:
+      menores-pip:
+        update-types: [minor, patch]
+  - package-ecosystem: docker
+    directory: "/"
+    schedule:
+      interval: weekly
+    groups:
+      menores-docker:
+        update-types: [minor, patch]
+  - package-ecosystem: github-actions
+    directory: "/"
+    schedule:
+      interval: weekly
+    groups:
+      menores-actions:
+        update-types: [minor, patch]
+  - package-ecosystem: npm
+    directory: "/probe-cloudflare"
+    schedule:
+      interval: weekly
+    groups:
+      menores-npm:
+        update-types: [minor, patch]

@@ -3,17 +3,20 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
-  destinoPermitido, ejecutar, enParalelo, firma, LIMITE_PLAN, Presupuesto, revisar,
+  destinoPermitido, ejecutar, entero, enParalelo, firma, LIMITE_PLAN, obtenerColo, Presupuesto, revisar,
   type Deps, type Env, type Plan, type Target,
 } from "../src/probe.ts";
 
 const PLAN: Plan = { lote: [], limite_subsolicitudes: 40, concurrencia: 4, timeout_ms: 200, plazo_ms: 25_000 };
-const T = (id: number, url = "https://www.banco.cl/", hosts = ["banco.cl", "www.banco.cl"]): Target =>
-  ({ id, slug: `s${id}`, url, hosts });
+const T = (id: number, url = "https://www.banco.cl/", hosts = ["banco.cl", "www.banco.cl"],
+           contenido?: Target["contenido"]): Target => ({ id, slug: `s${id}`, url, hosts, contenido });
 let seq = 0;
 const deps = (f: Deps["fetch"]): Deps => ({ fetch: f, now: () => Date.now(), random: () => `id${String(++seq).padStart(20, "0")}` });
-const resp = (status: number, init: { location?: string; body?: string } = {}) =>
-  new Response(init.body ?? null, { status, headers: init.location ? { location: init.location } : {} });
+const resp = (status: number, init: { location?: string; body?: string; html?: boolean } = {}) =>
+  new Response(init.body ?? null, { status, headers: {
+    ...(init.location ? { location: init.location } : {}),
+    ...(init.html ? { "content-type": "text/html; charset=utf-8" } : {}),
+  } });
 
 test("la firma coincide con la del central (vector calculado con pulso/sondas.py)", async () => {
   const f = await firma("secreto-vector", "POST", "/api/interno/v2/resultados", "1700000000", "nonce-vector-0123456789",
@@ -48,6 +51,35 @@ test("clasificación de respuestas", async (t) => {
       assert.equal(x.result?.status_code, code);
     });
   }
+});
+
+test("200 con reto, mantenimiento o contenido inesperado", async (t) => {
+  const reto = await revisar(T(1), PLAN, new Presupuesto(40),
+    deps(async () => resp(200, { html: true, body: "<title>Just a moment...</title>" })), Date.now() + 10_000);
+  assert.equal(reto.result?.kind, "bloqueado");
+
+  const retoHeader = await revisar(T(1), PLAN, new Presupuesto(40),
+    deps(async () => new Response("ok", { status: 200, headers: { "cf-mitigated": "challenge" } })), Date.now() + 10_000);
+  assert.equal(retoHeader.result?.kind, "bloqueado");
+
+  const mant = await revisar(T(1, "https://www.banco.cl/", ["banco.cl", "www.banco.cl"],
+    { mantenimiento: ["Mantenimiento programado"] }), PLAN, new Presupuesto(40),
+    deps(async () => resp(200, { html: true, body: "<h1>Mantenimiento programado</h1>" })), Date.now() + 10_000);
+  assert.equal(mant.result?.kind, "mantenimiento");
+
+  const malo = await revisar(T(1, "https://www.banco.cl/", ["banco.cl", "www.banco.cl"],
+    { debe_contener: ["Banco"] }), PLAN, new Presupuesto(40),
+    deps(async () => resp(200, { html: true, body: "<title>Application Error</title>" })), Date.now() + 10_000);
+  assert.equal(malo.result?.kind, "contenido");
+});
+
+test("meta refresh se sigue y el destino caído es la evidencia", async () => {
+  const f = deps(async (u) => String(u).endsWith("/caido")
+    ? resp(503, { html: true, body: "sin servicio" })
+    : resp(200, { html: true, body: '<meta http-equiv="refresh" content="0; url=/caido">' }));
+  const r = await revisar(T(1), PLAN, new Presupuesto(40), f, Date.now() + 10_000);
+  assert.equal(r.result?.kind, "http_5xx");
+  assert.equal(r.result?.status_code, 503);
 });
 
 test("un 52x de Cloudflare no es evidencia: se omite", async () => {
@@ -167,4 +199,83 @@ test("un plan del central con más de 10 servicios se recorta", async () => {
   const c = central({ lote }, () => resp(200));
   const r = await ejecutar(ENV, deps(c.f));
   assert.equal(r.revisados, 10);
+});
+
+// ------------------------------------------------------------------ Workers Paid (variables ISDOWN_*)
+const PAID: Env = { ...ENV, ISDOWN_LIMITE_PLAN: "1000", ISDOWN_MAX_LOTE: "50", ISDOWN_MAX_CONCURRENCIA: "6" };
+
+test("lote ancho de 41 con concurrencia 6 (Paid): mide los 41 sin pasar de 6 conexiones", async () => {
+  const lote = [...Array(41).keys()].map((i) => T(i + 1));
+  const c = central({ lote, limite_subsolicitudes: 41 * 4 + 8, concurrencia: 6, plazo_ms: 50_000 }, () => resp(200));
+  const r = await ejecutar(PAID, deps(c.f));
+  assert.equal(r.estado, "ok");
+  assert.equal(r.revisados, 41);
+  assert.equal(r.subsolicitudes, 2 + 41);  // objetivos + resultados (el latido se cuenta después)
+  assert.ok(c.max() <= 6 && c.max() > 4, `conexiones simultáneas ${c.max()}`);
+  const envio = c.llamadas.find((x) => x.url.includes("/resultados"))!;
+  assert.equal((envio.body as { resultados: unknown[] }).resultados.length, 41);
+});
+
+test("peor caso Paid: 41 servicios con 3 redirecciones caben en el presupuesto", async () => {
+  const lote = [...Array(41).keys()].map((i) => T(i + 1));
+  const c = central({ lote, limite_subsolicitudes: 41 * 4 + 8, concurrencia: 6, plazo_ms: 50_000 }, (u) => resp(302, { location: u + "x" }));
+  const r = await ejecutar(PAID, deps(c.f));
+  assert.equal(r.omitidos, 0);
+  assert.ok(r.subsolicitudes <= 1000 && r.subsolicitudes === 2 + 41 * 4, `usó ${r.subsolicitudes}`);
+  assert.ok(c.max() <= 6);
+});
+
+test("sin variables (Free) un plan ancho del central se recorta a 10, 4 conexiones y no pasa de 50 subsolicitudes", async () => {
+  const lote = [...Array(41).keys()].map((i) => T(i + 1));
+  const c = central({ lote, limite_subsolicitudes: 500, concurrencia: 6 }, (u) => resp(302, { location: u + "x" }));
+  const r = await ejecutar(ENV, deps(c.f));
+  assert.equal(r.revisados + r.omitidos, 10);
+  assert.ok(r.subsolicitudes <= LIMITE_PLAN, `usó ${r.subsolicitudes}`);
+  assert.ok(c.max() <= 4, `conexiones simultáneas ${c.max()}`);
+});
+
+test("variables mal escritas o fuera de rango vuelven a los valores de Free", () => {
+  assert.equal(entero(undefined, 10, 1, 100), 10);
+  for (const malo of ["", "abc", "-5", "0", "1e3", "101", "5.5"]) assert.equal(entero(malo, 10, 1, 100), 10, malo);
+  assert.equal(entero(" 50 ", 10, 1, 100), 50);
+  assert.equal(entero("6", 4, 1, 6), 6);
+  assert.equal(entero("7", 4, 1, 6), 4);
+});
+
+test("el tope del plan recorta el presupuesto aunque el central pida más", async () => {
+  const lote = [...Array(20).keys()].map((i) => T(i + 1));
+  const c = central({ lote, limite_subsolicitudes: 500 }, (u) => resp(302, { location: u + "x" }));
+  const r = await ejecutar({ ...ENV, ISDOWN_MAX_LOTE: "20", ISDOWN_LIMITE_PLAN: "60" }, deps(c.f));
+  assert.equal(r.subsolicitudes, 2 + 57, "revisión limitada a 60 - 3; más objetivos y resultados");
+  assert.ok(r.omitidos > 0);
+});
+
+// ------------------------------------------------------------------ colo (informativo)
+const TRACE = "fl=1\nh=www.cloudflare.com\nip=1.2.3.4\ncolo=SCL\nhttp=http/2\n";
+
+test("colo: lee colo= de cdn-cgi/trace", async () => {
+  let url = "";
+  assert.equal(await obtenerColo(async (u) => { url = String(u); return new Response(TRACE); }), "SCL");
+  assert.equal(url, "https://www.cloudflare.com/cdn-cgi/trace");
+});
+
+test("colo: nunca falla (error, HTTP 500, texto raro, sin respuesta en 2 s)", async () => {
+  assert.equal(await obtenerColo(async () => { throw new TypeError("red caída"); }), "");
+  assert.equal(await obtenerColo(async () => new Response(TRACE, { status: 500 })), "");
+  assert.equal(await obtenerColo(async () => new Response("colo=<script>\n")), "");
+  const t0 = Date.now();
+  assert.equal(await obtenerColo(() => new Promise<Response>(() => {}), 50), "");  // fetch que nunca responde
+  assert.ok(Date.now() - t0 < 1000);
+});
+
+test("la falla de trace no afecta las mediciones; el colo va al latido y no gasta presupuesto", async () => {
+  const c = central({ lote: [T(1), T(2)] }, () => resp(200));
+  const colo = await obtenerColo(async () => { throw new Error("sin trace"); });
+  const r = await ejecutar(ENV, { ...deps(c.f), colo });
+  assert.equal(r.estado, "ok");
+  assert.equal(r.subsolicitudes, 4);  // 2 revisiones + objetivos + resultados: trace no cuenta
+  assert.equal((c.llamadas.at(-1)!.body as { colo: string }).colo, "");
+  const c2 = central({ lote: [T(1)] }, () => resp(200));
+  await ejecutar(ENV, { ...deps(c2.f), colo: await obtenerColo(async () => new Response(TRACE)) });
+  assert.equal((c2.llamadas.at(-1)!.body as { colo: string }).colo, "SCL");
 });

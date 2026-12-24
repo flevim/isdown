@@ -1,15 +1,32 @@
-// Sonda de isdown en Cloudflare Workers Free. Contrato en docs/fase1-confiabilidad.md.
+// Sonda de isdown en Cloudflare Workers (Free por omisión; Paid con las variables ISDOWN_*). Contrato en docs/fase1-confiabilidad.md.
 //
 // Reglas de diseño:
 // * El central decide qué medir (URL y hosts permitidos). Este código no acepta destinos propios.
-// * Presupuesto duro de subsolicitudes (cada redirección cuenta) y concurrencia <= 4 (< 6 del plan).
+// * Presupuesto duro de subsolicitudes (cada redirección cuenta) y concurrencia <= 4 por omisión (el plan
+//   permite 6 conexiones simultáneas; ISDOWN_MAX_CONCURRENCIA lo sube en Paid).
 // * Un fallo del propio Worker (presupuesto agotado, error interno, respuesta 52x de Cloudflare) NO
 //   se informa como caída del servicio: se omite la medición y se cuenta en el latido.
 // * Sin dependencias externas: solo fetch, AbortController y crypto.subtle (Web Crypto).
 
-export type Kind = "ok" | "bloqueado" | "http_4xx" | "http_5xx" | "dns" | "timeout" | "conexion" | "tls" | "otro";
+export type Kind = "ok" | "bloqueado" | "http_4xx" | "http_5xx" | "dns" | "timeout" | "conexion" | "tls"
+  | "contenido" | "mantenimiento" | "otro";
 
-export interface Target { id: number; slug: string; url: string; hosts: string[] }
+export interface Contenido {
+  debe_contener?: string[];
+  no_debe_contener?: string[];
+  mantenimiento?: string[];
+  hosts_finales?: string[];
+  min_bytes?: number;
+}
+
+export interface Target {
+  id: number;
+  slug: string;
+  url: string;
+  hosts: string[];
+  contenido?: Contenido | null;
+  render?: "http" | "browser";
+}
 
 export interface Plan {
   lote: Target[];
@@ -33,6 +50,10 @@ export interface Env {
   ISDOWN_PROBE: string;          // cloudflare
   ISDOWN_PROBE_SECRET: string;   // wrangler secret put ISDOWN_PROBE_SECRET
   ISDOWN_FRAGMENTO?: string;     // "0" por omisión
+  // Tope del plan, para Workers Paid (por omisión: los de Workers Free). Ver wrangler.toml.
+  ISDOWN_LIMITE_PLAN?: string;       // subsolicitudes por invocación; 50 (Free)
+  ISDOWN_MAX_LOTE?: string;          // servicios por ejecución; 10
+  ISDOWN_MAX_CONCURRENCIA?: string;  // conexiones simultáneas; 4 (máx. práctico del plan: 6)
 }
 
 export interface Deps {
@@ -45,6 +66,32 @@ export interface Deps {
 export const MAX_REDIRECCIONES = 3;
 export const RESERVA_CENTRAL = 3;   // objetivos + resultados + latido
 export const LIMITE_PLAN = 50;      // subsolicitudes por invocación en Workers Free
+export const MAX_LOTE = 10;
+export const MAX_CONCURRENCIA = 4;
+const TOPE_CONEXIONES = 6;          // conexiones simultáneas por invocación (ambos planes)
+const TOPE_LIMITE_PLAN = 10_000;    // Workers Paid
+const TOPE_LOTE = 100;              // el central acepta hasta 100 resultados por lote
+
+/** Entero de una variable opcional; vacío, mal escrito o fuera de rango = valor por omisión. */
+export function entero(valor: string | undefined, defecto: number, min: number, max: number): number {
+  if (valor === undefined || !/^\d{1,6}$/.test(valor.trim())) return defecto;
+  const n = Number(valor.trim());
+  return n >= min && n <= max ? n : defecto;
+}
+
+/** Centro de datos que atiende al Worker (`colo=XXX` de /cdn-cgi/trace). Nunca lanza: sin respuesta, "". */
+export async function obtenerColo(f: typeof fetch, timeoutMs = 2000): Promise<string> {
+  const ctrl = new AbortController();
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const limite = new Promise<string>((ok) => { timer = setTimeout(() => { ctrl.abort(); ok(""); }, timeoutMs); });
+  const pedir = (async () => {
+    const r = await f("https://www.cloudflare.com/cdn-cgi/trace", { signal: ctrl.signal });
+    if (!r.ok) return "";
+    const m = /^colo=([A-Za-z0-9]{2,8})\s*$/m.exec((await r.text()).slice(0, 4096));
+    return m ? m[1] : "";
+  })().catch(() => "");
+  try { return await Promise.race([pedir, limite]); } finally { clearTimeout(timer); }
+}
 const BLOQUEO = new Set([401, 403, 406, 429, 451]);
 const MAX_CUERPO = 8 * 1024;
 const ANTI_ROBOTS = [
@@ -55,6 +102,46 @@ const ANTI_ROBOTS = [
   /(cf-chl-|challenge-platform|Just a moment\.\.\.<\/title>)/i,
   /(captcha-delivery\.com|geo\.captcha|px-captcha|_Incapsula_Resource)/i,
 ];
+const META = /<meta[^>]+http-equiv\s*=\s*["']?refresh["']?[^>]*>/i;
+const META_URL = /content\s*=\s*["']?\s*(\d+)\s*[;,]\s*url\s*=\s*['"]?\s*([^"'>\s]+)/i;
+
+/** Destino de un meta refresh inmediato (≤5 s), o null. Ignora los de <noscript>. */
+export function metaRefresh(body: string): string | null {
+  const limpio = body.replace(/<noscript\b[\s\S]*?(?:<\/noscript\s*>|$)/gi, "");
+  for (const tag of limpio.match(/<meta[^>]+>/gi) ?? []) {
+    if (!META.test(tag)) continue;
+    const m = META_URL.exec(tag);
+    if (m && Number(m[1]) <= 5) return m[2];
+  }
+  return null;
+}
+
+function hostPermitido(host: string, permitidos: string[]): boolean {
+  const h = host.toLowerCase().replace(/\.$/, "");
+  return permitidos.some((p) => {
+    const x = p.toLowerCase().replace(/\.$/, "");
+    return x.length > 0 && (h === x || h.endsWith("." + x));
+  });
+}
+
+/** Comprueba el contenido esperado de la página final. Devuelve kind/detalle o null si está bien. */
+export function revisarContenido(body: string, finalHost: string, c: Contenido | null | undefined):
+    { kind: Kind; detail: string } | null {
+  if (!c) return null;
+  const bajo = body.toLowerCase();
+  for (const m of c.mantenimiento ?? []) {
+    if (bajo.includes(m.toLowerCase())) return { kind: "mantenimiento", detail: "página de mantenimiento" };
+  }
+  const faltan = (c.debe_contener ?? []).filter((m) => !bajo.includes(m.toLowerCase()));
+  const sobran = (c.no_debe_contener ?? []).filter((m) => bajo.includes(m.toLowerCase()));
+  const problemas: string[] = [];
+  if (faltan.length) problemas.push("falta " + faltan.slice(0, 3).map((x) => JSON.stringify(x)).join(", "));
+  if (sobran.length) problemas.push("aparece " + sobran.slice(0, 3).map((x) => JSON.stringify(x)).join(", "));
+  if ((c.min_bytes ?? 0) > 0 && body.length < (c.min_bytes ?? 0)) problemas.push(`cuerpo de ${body.length} bytes`);
+  if ((c.hosts_finales ?? []).length && !hostPermitido(finalHost, c.hosts_finales ?? []))
+    problemas.push(`destino ${finalHost || "desconocido"}`);
+  return problemas.length ? { kind: "contenido", detail: ("contenido inesperado: " + problemas.join("; ")).slice(0, 200) } : null;
+}
 
 // ------------------------------------------------------------------ firma (igual que pulso/sondas.py)
 const hex = (buf: ArrayBuffer) => [...new Uint8Array(buf)].map((b) => b.toString(16).padStart(2, "0")).join("");
@@ -125,12 +212,15 @@ export async function revisar(t: Target, plan: Plan, presupuesto: Presupuesto, d
   const inicio = deps.now();
   const medido = () => new Date(deps.now()).toISOString();
   const res = (kind: Kind, status: number | null, detail: string): Revision => ({
-    result: { service_id: t.id, kind, status_code: status, latency_ms: kind === "ok" || kind === "bloqueado" ? Math.round(deps.now() - inicio) : null,
+    result: { service_id: t.id, kind, status_code: status,
+              latency_ms: ["ok", "bloqueado", "contenido", "mantenimiento"].includes(kind) ? Math.round(deps.now() - inicio) : null,
               detail: detail.slice(0, 200), medido_en: medido() },
     nota: "",
   });
   const omitir = (nota: string): Revision => ({ result: null, nota });
 
+  // El Worker no ejecuta un navegador: deja esos servicios a las sondas Python que sí pueden.
+  if (t.render === "browser") return omitir("requiere navegador (sonda Python)");
   let actual = t.url;
   if (!destinoPermitido(actual, t.hosts)) return omitir("destino no autorizado por el central");
   for (let salto = 0; salto <= MAX_REDIRECCIONES; salto++) {
@@ -143,7 +233,7 @@ export async function revisar(t: Target, plan: Plan, presupuesto: Presupuesto, d
     try {
       r = await deps.fetch(actual, {
         method: "GET", redirect: "manual", signal: ctrl.signal,
-        headers: { "User-Agent": "isdownMonitor/1.0 (+https://isdown.duckdns.org/metodologia; sonda cloudflare)",
+        headers: { "User-Agent": "isdownMonitor/1.0 (+https://isdown.duckdns.org/monitor; sonda cloudflare)",
                    "Accept": "text/html,*/*;q=0.5", "Accept-Language": "es-CL,es;q=0.9" },
       });
     } catch (e) {
@@ -158,10 +248,15 @@ export async function revisar(t: Target, plan: Plan, presupuesto: Presupuesto, d
     }
     clearTimeout(timer);
     const s = r.status;
+    // Un reto puede llegar con 200, 403 o 503. La cabecera es la señal fiable.
+    if ((r.headers.get("cf-mitigated") ?? "").toLowerCase() === "challenge") {
+      await r.body?.cancel().catch(() => {});
+      return res("bloqueado", s, `HTTP ${s}: reto de Cloudflare (cf-mitigated)`);
+    }
     if ([301, 302, 303, 307, 308].includes(s)) {
       const loc = r.headers.get("location");
       await r.body?.cancel().catch(() => {});
-      if (!loc) return res("ok", s, `HTTP ${s} sin destino`);
+      if (!loc) return res("bloqueado", s, `HTTP ${s} sin destino`);
       let siguiente: string;
       try { siguiente = new URL(loc, actual).toString(); } catch { return res("bloqueado", s, "redirección inválida"); }
       // Como los navegadores: https -> http del mismo host se intenta por https.
@@ -176,19 +271,42 @@ export async function revisar(t: Target, plan: Plan, presupuesto: Presupuesto, d
       await r.body?.cancel().catch(() => {});
       return omitir(`respuesta ${s} de Cloudflare (no concluyente)`);
     }
-    if (s < 400) { await r.body?.cancel().catch(() => {}); return res("ok", s, `HTTP ${s}`); }
+    if (s < 400) {
+      const ctype = (r.headers.get("content-type") ?? "").toLowerCase();
+      // El cuerpo es necesario para detectar un reto con 200, una página de paso o el contenido esperado.
+      const cuerpo = (t.contenido || ctype.includes("html")) ? await leerInicio(r).catch(() => "") : "";
+      if (!cuerpo) await r.body?.cancel().catch(() => {});
+      if (cuerpo && ANTI_ROBOTS.some((p) => p.test(cuerpo))) {
+        return res("bloqueado", s, `HTTP ${s}: página anti-robots`);
+      }
+      const destino = cuerpo ? metaRefresh(cuerpo) : null;
+      if (destino) {
+        let siguiente: string;
+        try { siguiente = new URL(destino, actual).toString(); } catch { return res("bloqueado", s, "redirección inválida"); }
+        if (!destinoPermitido(siguiente, t.hosts)) return res("bloqueado", s, "redirige fuera del dominio autorizado");
+        actual = siguiente;
+        continue;
+      }
+      const mal = revisarContenido(cuerpo, new URL(actual).hostname, t.contenido);
+      if (mal) return res(mal.kind, s, mal.detail);
+      return res("ok", s, `HTTP ${s}`);
+    }
     if (BLOQUEO.has(s)) {
       await r.body?.cancel().catch(() => {});
       // Pistas de cabeceras: no todo 403 es un reto de Cloudflare; se anota lo que el sitio dijo.
       const pistas: string[] = [];
-      if ((r.headers.get("cf-mitigated") ?? "").toLowerCase() === "challenge") pistas.push("reto de Cloudflare (cf-mitigated)");
-      else if ((r.headers.get("server") ?? "").toLowerCase().includes("cloudflare")) pistas.push("sitio protegido por Cloudflare");
+      if ((r.headers.get("server") ?? "").toLowerCase().includes("cloudflare")) pistas.push("sitio protegido por Cloudflare");
       const ra = (r.headers.get("retry-after") ?? "").trim();
       if (/^\d{1,6}$/.test(ra)) pistas.push(`Retry-After ${ra}`);
       return res("bloqueado", s, `HTTP ${s}: filtra robots` + (pistas.length ? ` (${pistas.join("; ")})` : ""));
     }
     const cuerpo = await leerInicio(r).catch(() => "");
     if (ANTI_ROBOTS.some((p) => p.test(cuerpo))) return res("bloqueado", s, `HTTP ${s}: página anti-robots`);
+    if (s === 503 && t.contenido) {
+      const bajo = cuerpo.toLowerCase();
+      if ((t.contenido.mantenimiento ?? []).some((m) => bajo.includes(m.toLowerCase())))
+        return res("mantenimiento", s, `HTTP ${s}: página de mantenimiento`);
+    }
     return res(s >= 500 ? "http_5xx" : "http_4xx", s, `HTTP ${s}`);
   }
   return res("bloqueado", null, "redirige en bucle a los robots");
@@ -266,11 +384,14 @@ export async function ejecutar(env: Env, deps: Deps): Promise<Resumen> {
     await latido(res);
     return res;
   }
-  const limite = Math.min(plan.limite_subsolicitudes, LIMITE_PLAN - RESERVA_CENTRAL);
+  const limitePlan = entero(env.ISDOWN_LIMITE_PLAN, LIMITE_PLAN, RESERVA_CENTRAL + 1, TOPE_LIMITE_PLAN);
+  const maxLote = entero(env.ISDOWN_MAX_LOTE, MAX_LOTE, 1, TOPE_LOTE);
+  const maxConcurrencia = entero(env.ISDOWN_MAX_CONCURRENCIA, MAX_CONCURRENCIA, 1, TOPE_CONEXIONES);
+  const limite = Math.min(plan.limite_subsolicitudes, limitePlan - RESERVA_CENTRAL);
   const presupuesto = new Presupuesto(limite);
   const plazo = inicio + Math.min(plan.plazo_ms, 60_000);
-  const lote = plan.lote.slice(0, 10);
-  const revisiones = await enParalelo(lote, Math.min(plan.concurrencia, 4), (t) =>
+  const lote = plan.lote.slice(0, maxLote);
+  const revisiones = await enParalelo(lote, Math.min(plan.concurrencia, maxConcurrencia), (t) =>
     revisar(t, plan, presupuesto, deps, plazo).catch((): Revision => ({ result: null, nota: "error interno del Worker" })));
   usadasRevision = presupuesto.usadas;
   const resultados = revisiones.map((x) => x.result).filter((x): x is Result => x !== null);
