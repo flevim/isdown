@@ -11,10 +11,10 @@ Live site: [isdown.duckdns.org](https://isdown.duckdns.org) · [Versión en espa
 ## What makes it different
 
 - **Active measurement from independent networks.** Every service is checked each minute from a data center in
-  Santiago, a residential network and Cloudflare's network. A service is only called down when at least two networks
+  Santiago, a residential network and Cloudflare's network. With several networks measuring, a service is only called down when at least two
   agree, so a failure on one network is not mistaken for an outage.
 - **Explainable evidence.** Each status says what was verified: HTTP response, connection, certificate, official
-  status pages and user reports, using a [14-code evidence taxonomy](docs/evidencias-y-consenso.md) (in Spanish).
+  status pages and user reports, using a [16-code evidence taxonomy](docs/evidencias-y-consenso.md) (in Spanish).
 - **A refusal is not an outage.** When a site protects its content and rejects probes (403, 429, anti-bot
   challenges), it is shown as "reachable" after checking its connection and certificate. The probes never try to
   bypass the protection.
@@ -42,7 +42,8 @@ Fill `POSTGRES_PASSWORD`, `PULSO_CHECKER_TOKEN` and `PULSO_REPORT_IP_SALT` with 
 docker compose up -d --build
 ```
 
-Site: http://localhost:8090 · API docs: http://localhost:8090/api/docs
+Site: http://localhost:8090. The developer API is not available yet: it ships disabled
+(`PULSO_PUBLIC_API_ENABLED=false`) and the `/api/*` routes are internal to the site, with rate limits.
 
 Tests: `python -m pytest -q` (Python) and `cd probe-cloudflare && npm test` (Cloudflare Worker probe).
 

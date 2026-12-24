@@ -11,10 +11,10 @@ Sitio publicado: [isdown.duckdns.org](https://isdown.duckdns.org) · [English su
 ## Qué lo hace distinto
 
 - **Medición activa desde varias redes independientes.** Cada servicio se revisa cada minuto desde un centro de datos
-  en Santiago, una red residencial y la red de Cloudflare. Un servicio solo se declara caído si al menos dos redes
-  coinciden, así una falla de una sola red no se confunde con una caída del sitio.
+  en Santiago, una red residencial y la red de Cloudflare. Con varias redes midiendo, un servicio solo se declara
+  caído si al menos dos coinciden, así una falla de una sola red no se confunde con una caída del sitio.
 - **Evidencia explicable.** Cada estado cuenta qué se comprobó: respuesta HTTP, conexión, certificado, páginas
-  oficiales de estado y reportes de personas. Hay una [taxonomía de 14 códigos de evidencia](docs/evidencias-y-consenso.md).
+  oficiales de estado y reportes de personas. Hay una [taxonomía de 16 códigos de evidencia](docs/evidencias-y-consenso.md).
 - **Un rechazo no es una caída.** Si un sitio protege su contenido y rechaza a las sondas (403, 429, retos
   anti-robots), se muestra como «Alcanzable» después de comprobar su conexión y su certificado, sin saltarse la
   protección. Una red que no alcanza un sitio que otras ven bien deja de contar, pero no se oculta.
@@ -57,8 +57,8 @@ Complete `POSTGRES_PASSWORD`, `PULSO_CHECKER_TOKEN` y `PULSO_REPORT_IP_SALT` en 
 docker compose up -d --build
 ```
 
-Sitio: http://localhost:8090 · API: http://localhost:8090/api/estado · Documentación de la API:
-http://localhost:8090/api/docs
+Sitio: http://localhost:8090. La API para desarrolladores aún no está disponible: viene apagada
+(`PULSO_PUBLIC_API_ENABLED=false`) y las rutas `/api/*` son internas del sitio, con límite de uso.
 
 El Compose local levanta dos sondas de prueba (`local-a`, `local-b`). Las guías para operar el proyecto (catálogo,
 panel de administración, simulacro de caída) están en [docs/guia-operacion.md](docs/guia-operacion.md).
